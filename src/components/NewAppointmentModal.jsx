@@ -86,9 +86,17 @@ export default function NewAppointmentModal({
   };
 
   const doctorsList = [
-    { name: 'Dr. Alejandro Morales', specialty: 'Medicina General' },
-    { name: 'Dra. Sofía Valenzuela', specialty: 'Medicina Interna y Pediatría' },
-    { name: 'Dr. Gabriel Soto', specialty: 'Traumatología y Cirugía' }
+    { name: 'Dr. Ernesto Javier Palma Ramírez', specialty: 'Cirugía General' },
+    { name: 'Dr. Arturo Ramírez Munguía', specialty: 'Cirugía General' },
+    { name: 'Dr. Alejandro Urban Baeza', specialty: 'Cirugía de Columna y Ortopedia' },
+    { name: 'Dr. César Domingo Iñiguez Anaya', specialty: 'Ortopedia y Traumatología' },
+    { name: 'Dra. María Elena Cernas Romero', specialty: 'Cardiología' },
+    { name: 'Dra. Yadira Verdi Flores', specialty: 'Ginecología' },
+    { name: 'Dr. H. Jorge López Victoria', specialty: 'Medicina Interna' },
+    { name: 'Dr. Alejandro Ayala Berra', specialty: 'Pediatría' },
+    { name: 'Dr. Adrián Díaz Vega', specialty: 'Urología' },
+    { name: 'Dra. Gardenia Melo Lua', specialty: 'Angiología' },
+    { name: 'Dra. Natziely López López', specialty: 'Medicina Familiar y Gerontología' }
   ];
 
   const handleDoctorChange = (e) => {

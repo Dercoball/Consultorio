@@ -11,16 +11,16 @@ import {
   XCircle, 
   Trash2, 
   FileText, 
-  User, 
-  Phone,
+  Phone, 
+  Sun, 
+  Moon, 
+  Building2, 
+  DollarSign, 
+  CreditCard, 
+  BedDouble, 
+  Activity, 
   AlertCircle,
-  Sun,
-  Moon,
-  Building2,
-  DollarSign,
-  CreditCard,
-  BedDouble,
-  Activity
+  Filter
 } from 'lucide-react';
 
 export default function AppointmentsView({ 
@@ -34,10 +34,10 @@ export default function AppointmentsView({
   onSelectPatient 
 }) {
   const [shiftFilter, setShiftFilter] = useState('todos'); // 'todos' | 'matutino' | 'vespertino'
-  const [typeFilter, setTypeFilter] = useState('todos'); // 'todos' | 'consulta_externa' | 'hospitalizacion' | 'cirugia_programada' | 'urgencias'
+  const [typeFilter, setTypeFilter] = useState('todos'); 
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Navegación de fecha
+  // Control de fechas
   const handleShiftDate = (days) => {
     const current = new Date(selectedDate + 'T00:00:00');
     current.setDate(current.getDate() + days);
@@ -62,7 +62,7 @@ export default function AppointmentsView({
     year: 'numeric'
   });
 
-  // Métricas financieras y de admisiones del día
+  // Métricas financieras y de admisiones
   const totalAdmissions = appointments.length;
   const matutinoCount = appointments.filter(a => a.shift === 'matutino').length;
   const vespertinoCount = appointments.filter(a => a.shift === 'vespertino').length;
@@ -75,7 +75,7 @@ export default function AppointmentsView({
     .filter(a => a.payment_status === 'pendiente' || a.payment_status === 'anticipo')
     .reduce((sum, a) => sum + (Number(a.cost) || 0), 0);
 
-  // Filtrado
+  // Filtrado de la tabla
   const filteredAppointments = appointments.filter(app => {
     const matchesShift = shiftFilter === 'todos' || app.shift === shiftFilter;
     const matchesType = typeFilter === 'todos' || app.admission_type === typeFilter;
@@ -95,367 +95,391 @@ export default function AppointmentsView({
   const getAdmissionTypeBadge = (type) => {
     switch (type) {
       case 'hospitalizacion':
-        return { label: 'Hospitalización', bg: 'rgba(245, 158, 11, 0.15)', text: '#fbbf24', border: 'rgba(245, 158, 11, 0.3)', icon: <BedDouble size={13} /> };
+        return { label: 'Hospitalización', class: 'hospitalizacion', icon: <BedDouble size={12} /> };
       case 'cirugia_programada':
-        return { label: 'Cirugía Programada', bg: 'rgba(99, 102, 241, 0.15)', text: '#818cf8', border: 'rgba(99, 102, 241, 0.3)', icon: <Activity size={13} /> };
+        return { label: 'Cirugía Programada', class: 'cirugia', icon: <Activity size={12} /> };
       case 'urgencias':
-        return { label: 'Urgencias', bg: 'rgba(239, 68, 68, 0.15)', text: '#f87171', border: 'rgba(239, 68, 68, 0.3)', icon: <AlertCircle size={13} /> };
+        return { label: 'Urgencias', class: 'urgencias', icon: <AlertCircle size={12} /> };
       default:
-        return { label: 'Consulta Externa', bg: 'rgba(20, 184, 166, 0.15)', text: 'var(--teal-400)', border: 'rgba(20, 184, 166, 0.3)', icon: <Building2 size={13} /> };
+        return { label: 'Consulta Externa', class: 'consulta', icon: <Building2 size={12} /> };
     }
   };
 
   const getPaymentStatusBadge = (status) => {
     switch (status) {
       case 'pagado':
-        return { label: 'Pagado', bg: 'rgba(16, 185, 129, 0.15)', text: '#34d399', border: 'rgba(16, 185, 129, 0.3)' };
+        return { label: 'Liquidado', color: '#059669', bg: 'rgba(5, 150, 105, 0.12)' };
       case 'anticipo':
-        return { label: 'Anticipo', bg: 'rgba(129, 140, 248, 0.15)', text: '#a5b4fc', border: 'rgba(129, 140, 248, 0.3)' };
+        return { label: 'Anticipo', color: '#4f46e5', bg: 'rgba(79, 70, 229, 0.12)' };
       default:
-        return { label: 'Por Cobrar', bg: 'rgba(245, 158, 11, 0.15)', text: '#fbbf24', border: 'rgba(245, 158, 11, 0.3)' };
+        return { label: 'Por Cobrar', color: '#d97706', bg: 'rgba(217, 119, 6, 0.12)' };
     }
   };
 
   return (
     <div>
-      {/* Resumen Administrativo y Financiero del Día */}
-      <div className="stats-grid" style={{ marginBottom: '24px' }}>
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Total Ingresos / Admisiones</span>
-            <span className="stat-value">{totalAdmissions}</span>
-            <span className="stat-subtext">Matutino: {matutinoCount} • Vespertino: {vespertinoCount}</span>
+      {/* TARJETAS KPI EJECUTIVAS */}
+      <div className="kpi-grid">
+        <div className="kpi-card">
+          <div>
+            <span className="kpi-label">Admisiones del Día</span>
+            <span className="kpi-value">{totalAdmissions}</span>
+            <span className="kpi-subtext">☀️ Matutino: {matutinoCount} • 🌙 Vespertino: {vespertinoCount}</span>
           </div>
-          <div className="stat-icon teal">
+          <div className="kpi-icon-box teal">
             <Building2 size={22} />
           </div>
         </div>
 
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Total Facturado</span>
-            <span className="stat-value">${totalBilled.toLocaleString('es-MX')}</span>
-            <span className="stat-subtext">Tarifas del día registradas</span>
+        <div className="kpi-card">
+          <div>
+            <span className="kpi-label">Total Facturado</span>
+            <span className="kpi-value">${totalBilled.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+            <span className="kpi-subtext">Tarifas acumuladas del día</span>
           </div>
-          <div className="stat-icon indigo">
+          <div className="kpi-icon-box blue">
             <DollarSign size={22} />
           </div>
         </div>
 
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Cobrado en Recepción</span>
-            <span className="stat-value">${totalPaid.toLocaleString('es-MX')}</span>
-            <span className="stat-subtext">Liquidado en caja</span>
+        <div className="kpi-card">
+          <div>
+            <span className="kpi-label">Cobrado en Caja</span>
+            <span className="kpi-value">${totalPaid.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+            <span className="kpi-subtext">Ingresos liquidados en recepción</span>
           </div>
-          <div className="stat-icon emerald">
+          <div className="kpi-icon-box emerald">
             <CheckCircle2 size={22} />
           </div>
         </div>
 
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Pendiente / Por Cobrar</span>
-            <span className="stat-value">${totalPending.toLocaleString('es-MX')}</span>
-            <span className="stat-subtext">Saldos de hospitalización/cirugía</span>
+        <div className="kpi-card">
+          <div>
+            <span className="kpi-label">Saldo por Cobrar</span>
+            <span className="kpi-value">${totalPending.toLocaleString('es-MX', { minimumFractionDigits: 2 })}</span>
+            <span className="kpi-subtext">Saldos pendientes al alta</span>
           </div>
-          <div className="stat-icon amber">
+          <div className="kpi-icon-box amber">
             <CreditCard size={22} />
           </div>
         </div>
       </div>
 
-      {/* Barra de Controles: Fecha y Botón Registrar Llegada */}
-      <div className="controls-bar">
-        <div className="date-controls">
-          <button className="btn-icon" onClick={() => handleShiftDate(-1)} title="Día anterior">
-            <ChevronLeft size={18} />
-          </button>
-          
-          <button className="btn-secondary" onClick={handleSetToday} style={{ padding: '6px 14px' }}>
-            Hoy
-          </button>
+      {/* TABLA CLÍNICA EJECUTIVA (REEMPLAZO DE CARDS HORIZONTALES) */}
+      <div className="clinical-table-wrapper">
+        {/* Barra de Herramientas de la Tabla */}
+        <div className="table-toolbar">
+          {/* Navegación de Fecha */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button className="btn-icon" onClick={() => handleShiftDate(-1)} title="Día anterior">
+              <ChevronLeft size={16} />
+            </button>
+            <button className="btn-secondary" onClick={handleSetToday} style={{ padding: '6px 12px', fontSize: '0.78rem' }}>
+              Hoy
+            </button>
+            <button className="btn-icon" onClick={() => handleShiftDate(1)} title="Día siguiente">
+              <ChevronRight size={16} />
+            </button>
 
-          <button className="btn-icon" onClick={() => handleShiftDate(1)} title="Día siguiente">
-            <ChevronRight size={18} />
-          </button>
-
-          <div className="date-input-wrapper">
-            <Calendar size={16} color="var(--teal-400)" />
-            <input 
-              type="date" 
-              className="date-input" 
-              value={selectedDate} 
-              onChange={(e) => onChangeDate(e.target.value)} 
-            />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', borderRadius: 'var(--radius-sm)', padding: '4px 10px' }}>
+              <Calendar size={14} color="var(--teal-primary)" />
+              <input 
+                type="date" 
+                value={selectedDate} 
+                onChange={(e) => onChangeDate(e.target.value)} 
+                style={{ background: 'transparent', border: 'none', color: 'var(--text-primary)', fontSize: '0.82rem', fontWeight: 700, outline: 'none' }}
+              />
+            </div>
+            <span style={{ fontSize: '0.84rem', fontWeight: 700, color: 'var(--text-primary)', textTransform: 'capitalize', marginLeft: '6px' }}>
+              {readableDate}
+            </span>
           </div>
 
-          <span style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', textTransform: 'capitalize', marginLeft: '8px' }}>
-            {readableDate}
+          {/* Filtros de Turno e Ingreso */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {/* Turno */}
+            <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-input)', padding: '2px', borderRadius: 'var(--radius-xs)', border: '1px solid var(--border-subtle)' }}>
+              <button 
+                className={`filter-chip ${shiftFilter === 'todos' ? 'active' : ''}`}
+                onClick={() => setShiftFilter('todos')}
+                style={{ border: 'none', padding: '4px 10px', fontSize: '0.72rem' }}
+              >
+                Todos
+              </button>
+              <button 
+                className={`filter-chip ${shiftFilter === 'matutino' ? 'active' : ''}`}
+                onClick={() => setShiftFilter('matutino')}
+                style={{ border: 'none', padding: '4px 10px', fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <Sun size={12} color="#d97706" /> Matutino ({matutinoCount})
+              </button>
+              <button 
+                className={`filter-chip ${shiftFilter === 'vespertino' ? 'active' : ''}`}
+                onClick={() => setShiftFilter('vespertino')}
+                style={{ border: 'none', padding: '4px 10px', fontSize: '0.72rem', display: 'flex', alignItems: 'center', gap: '4px' }}
+              >
+                <Moon size={12} color="#4f46e5" /> Vespertino ({vespertinoCount})
+              </button>
+            </div>
+
+            {/* Categoría de Ingreso */}
+            <select 
+              className="form-select" 
+              value={typeFilter} 
+              onChange={(e) => setTypeFilter(e.target.value)}
+              style={{ padding: '5px 10px', fontSize: '0.78rem', height: '32px' }}
+            >
+              <option value="todos">Todos los Ingresos</option>
+              <option value="consulta_externa">Consultas</option>
+              <option value="hospitalizacion">Hospitalización</option>
+              <option value="cirugia_programada">Cirugías</option>
+              <option value="urgencias">Urgencias</option>
+            </select>
+
+            {/* Buscador Rápido */}
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
+              <input 
+                type="text" 
+                placeholder="Buscar paciente o cama..."
+                className="form-input"
+                style={{ paddingLeft: '32px', height: '32px', fontSize: '0.78rem', width: '200px' }}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+
+            <button className="btn-primary" onClick={onOpenNewAppointment} style={{ height: '32px', padding: '0 14px' }}>
+              <Plus size={15} />
+              Registrar Admisión
+            </button>
+          </div>
+        </div>
+
+        {/* Tabla */}
+        <div style={{ overflowX: 'auto' }}>
+          <table className="clinical-table">
+            <thead>
+              <tr>
+                <th style={{ width: '130px' }}>Hora & Turno</th>
+                <th>Paciente & Expediente</th>
+                <th>Ingreso & Ubicación</th>
+                <th>Médico Asignado</th>
+                <th>Tarifa & Cobro</th>
+                <th>Estado Clínico</th>
+                <th style={{ textAlign: 'right', width: '150px' }}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredAppointments.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '48px 20px', color: 'var(--text-muted)' }}>
+                    <Building2 size={36} color="var(--text-muted)" style={{ margin: '0 auto 12px', display: 'block', opacity: 0.5 }} />
+                    <strong style={{ display: 'block', color: 'var(--text-primary)', marginBottom: '4px' }}>
+                      No se encontraron registros de admisión
+                    </strong>
+                    <span>No hay pacientes registrados para esta fecha o los filtros seleccionados.</span>
+                  </td>
+                </tr>
+              ) : (
+                filteredAppointments.map(app => {
+                  const typeBadge = getAdmissionTypeBadge(app.admission_type);
+                  const paymentBadge = getPaymentStatusBadge(app.payment_status);
+
+                  return (
+                    <tr key={app.id}>
+                      {/* Hora & Turno */}
+                      <td>
+                        <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <Clock size={13} color="var(--teal-primary)" />
+                          {app.appointment_time?.slice(0, 5)}
+                        </div>
+                        <div style={{ marginTop: '3px' }}>
+                          {app.shift === 'matutino' ? (
+                            <span style={{ fontSize: '0.7rem', color: '#d97706', display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                              <Sun size={11} /> Matutino
+                            </span>
+                          ) : (
+                            <span style={{ fontSize: '0.7rem', color: '#4f46e5', display: 'inline-flex', alignItems: 'center', gap: '3px', fontWeight: 700 }}>
+                              <Moon size={11} /> Vespertino
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* Paciente */}
+                      <td>
+                        <div className="table-patient-cell">
+                          <div className="table-patient-avatar">
+                            {app.patient?.full_name?.charAt(0) || 'P'}
+                          </div>
+                          <div>
+                            <span 
+                              style={{ fontWeight: 700, color: 'var(--text-primary)', cursor: 'pointer', display: 'block' }}
+                              onClick={() => app.patient && onSelectPatient(app.patient)}
+                              title="Ver expediente clínico"
+                            >
+                              {app.patient?.full_name || 'Paciente no registrado'}
+                            </span>
+                            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'flex', gap: '6px' }}>
+                              <span>{app.patient?.document_id}</span>
+                              {app.patient?.phone && (
+                                <>
+                                  <span>•</span>
+                                  <span>{app.patient.phone}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Tipo de Ingreso y Ubicación (Cama/Habitación) */}
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                          <span className={`triage-badge ${typeBadge.class}`}>
+                            {typeBadge.icon}
+                            {typeBadge.label}
+                          </span>
+
+                          {app.room_bed && (
+                            <span style={{ 
+                              fontSize: '0.7rem', 
+                              fontWeight: 700, 
+                              color: '#d97706',
+                              background: 'rgba(217, 119, 6, 0.1)',
+                              border: '1px solid rgba(217, 119, 6, 0.25)',
+                              padding: '2px 7px',
+                              borderRadius: 'var(--radius-xs)',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}>
+                              <BedDouble size={11} />
+                              {app.room_bed}
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', marginTop: '4px', maxWidth: '320px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {app.reason}
+                        </div>
+                      </td>
+
+                      {/* Médico Asignado */}
+                      <td>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)', fontSize: '0.82rem' }}>
+                          {app.doctor_name}
+                        </div>
+                        <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                          {app.specialty}
+                        </span>
+                      </td>
+
+                      {/* Tarifa & Cobro */}
+                      <td>
+                        <div style={{ fontWeight: 800, fontSize: '0.88rem', color: 'var(--text-primary)' }}>
+                          ${Number(app.cost || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}
+                        </div>
+                        <button 
+                          onClick={() => {
+                            const next = app.payment_status === 'pagado' ? 'pendiente' : (app.payment_status === 'pendiente' ? 'anticipo' : 'pagado');
+                            onUpdatePaymentStatus(app.id, next);
+                          }}
+                          style={{
+                            background: paymentBadge.bg,
+                            color: paymentBadge.color,
+                            border: `1px solid ${paymentBadge.color}40`,
+                            padding: '2px 8px',
+                            borderRadius: 'var(--radius-xs)',
+                            fontSize: '0.7rem',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            marginTop: '3px'
+                          }}
+                          title="Alternar estado de cobro"
+                        >
+                          {paymentBadge.label}
+                        </button>
+                      </td>
+
+                      {/* Estado Clínico */}
+                      <td>
+                        <span 
+                          style={{
+                            padding: '3px 8px',
+                            borderRadius: 'var(--radius-xs)',
+                            fontSize: '0.72rem',
+                            fontWeight: 700,
+                            display: 'inline-block',
+                            background: app.status === 'atendida' ? 'rgba(5, 150, 105, 0.12)' : (app.status === 'confirmada' ? 'rgba(37, 99, 235, 0.12)' : 'rgba(217, 119, 6, 0.12)'),
+                            color: app.status === 'atendida' ? '#059669' : (app.status === 'confirmada' ? '#2563eb' : '#d97706'),
+                            border: `1px solid ${app.status === 'atendida' ? '#05966940' : (app.status === 'confirmada' ? '#2563eb40' : '#d9770640')}`
+                          }}
+                        >
+                          {app.status === 'atendida' ? 'Alta / Atendida' : (app.status === 'confirmada' ? 'Admitido' : 'En Espera')}
+                        </span>
+                      </td>
+
+                      {/* Acciones */}
+                      <td style={{ textAlign: 'right' }}>
+                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                          {app.status !== 'atendida' && (
+                            <button 
+                              className="btn-action-icon success" 
+                              title="Dar de Alta / Atendido"
+                              onClick={() => onUpdateStatus(app.id, 'atendida')}
+                            >
+                              <Check size={14} />
+                            </button>
+                          )}
+
+                          {app.status !== 'confirmada' && app.status !== 'atendida' && (
+                            <button 
+                              className="btn-action-icon" 
+                              title="Confirmar Admisión"
+                              onClick={() => onUpdateStatus(app.id, 'confirmada')}
+                            >
+                              <CheckCircle2 size={14} color="#059669" />
+                            </button>
+                          )}
+
+                          {app.patient && (
+                            <button 
+                              className="btn-action-icon" 
+                              title="Ver Expediente Clínico"
+                              onClick={() => onSelectPatient(app.patient)}
+                            >
+                              <FileText size={14} />
+                            </button>
+                          )}
+
+                          <button 
+                            className="btn-action-icon danger" 
+                            title="Eliminar de Agenda"
+                            onClick={() => onDeleteAppointment(app.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Paginación y Resumen */}
+        <div className="table-pagination-footer">
+          <span>
+            Mostrando <strong>{filteredAppointments.length}</strong> de <strong>{appointments.length}</strong> admisiones registradas hoy
+          </span>
+          <span style={{ color: 'var(--text-muted)' }}>
+            Clínica Médica El Rosario SA de CV • Sistema de Admisiones
           </span>
         </div>
-
-        <button className="btn-primary" onClick={onOpenNewAppointment}>
-          <Plus size={18} />
-          Registrar Llegada / Admisión
-        </button>
       </div>
-
-      {/* Filtros Administrativos: Turno y Tipo de Ingreso */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '16px', marginBottom: '20px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px' }}>
-          {/* Selector de Turno */}
-          <div style={{ display: 'flex', alignItems: 'center', background: 'var(--bg-surface)', padding: '4px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-subtle)' }}>
-            <button 
-              className={`filter-chip ${shiftFilter === 'todos' ? 'active' : ''}`}
-              onClick={() => setShiftFilter('todos')}
-              style={{ borderRadius: 'var(--radius-sm)', padding: '5px 12px' }}
-            >
-              Todos los Turnos
-            </button>
-            <button 
-              className={`filter-chip ${shiftFilter === 'matutino' ? 'active' : ''}`}
-              onClick={() => setShiftFilter('matutino')}
-              style={{ borderRadius: 'var(--radius-sm)', padding: '5px 12px', display: 'flex', alignItems: 'center', gap: '4px' }}
-            >
-              <Sun size={14} color="#fbbf24" /> Matutino ({matutinoCount})
-            </button>
-            <button 
-              className={`filter-chip ${shiftFilter === 'vespertino' ? 'active' : ''}`}
-              onClick={() => setShiftFilter('vespertino')}
-              style={{ borderRadius: 'var(--radius-sm)', padding: '5px 12px', display: 'flex', alignItems: 'center', gap: '4px' }}
-            >
-              <Moon size={14} color="#818cf8" /> Vespertino ({vespertinoCount})
-            </button>
-          </div>
-
-          {/* Filtro de Tipo de Ingreso */}
-          <div className="filter-group">
-            {[
-              { id: 'todos', label: 'Todos los Ingresos' },
-              { id: 'consulta_externa', label: 'Consultas' },
-              { id: 'hospitalizacion', label: 'Hospitalización' },
-              { id: 'cirugia_programada', label: 'Cirugías' },
-              { id: 'urgencias', label: 'Urgencias' }
-            ].map(t => (
-              <button 
-                key={t.id}
-                className={`filter-chip ${typeFilter === t.id ? 'active' : ''}`}
-                onClick={() => setTypeFilter(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Buscador */}
-        <div style={{ position: 'relative', minWidth: '260px' }}>
-          <Search size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input 
-            type="text" 
-            placeholder="Buscar por paciente, habitación..." 
-            className="form-input" 
-            style={{ paddingLeft: '36px', width: '100%' }}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-      </div>
-
-      {/* Lista de Admisiones y Llegadas */}
-      {filteredAppointments.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon">
-            <Building2 size={28} />
-          </div>
-          <h4 className="empty-title">No hay ingresos registrados con estos filtros</h4>
-          <p className="empty-text">
-            No se encontraron admisiones para el {readableDate} en el turno o tipo seleccionado.
-          </p>
-          <button className="btn-primary" onClick={onOpenNewAppointment} style={{ marginTop: '8px' }}>
-            <Plus size={16} />
-            Registrar Primera Admisión
-          </button>
-        </div>
-      ) : (
-        <div className="appointments-grid">
-          {filteredAppointments.map(app => {
-            const typeBadge = getAdmissionTypeBadge(app.admission_type);
-            const paymentBadge = getPaymentStatusBadge(app.payment_status);
-
-            return (
-              <div 
-                key={app.id} 
-                className="appointment-card"
-                style={{
-                  gridTemplateColumns: '120px 1.4fr 1.3fr 130px 130px auto'
-                }}
-              >
-                {/* Horario y Turno */}
-                <div className="app-time-block">
-                  <span className="app-time">
-                    <Clock size={16} />
-                    {app.appointment_time?.slice(0, 5)}
-                  </span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.74rem', marginTop: '3px' }}>
-                    {app.shift === 'matutino' ? (
-                      <span style={{ color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
-                        <Sun size={12} /> Matutino
-                      </span>
-                    ) : (
-                      <span style={{ color: '#818cf8', display: 'flex', alignItems: 'center', gap: '3px', fontWeight: 600 }}>
-                        <Moon size={12} /> Vespertino
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Información del Paciente y Cédula */}
-                <div className="app-patient-info">
-                  <span 
-                    className="app-patient-name"
-                    onClick={() => app.patient && onSelectPatient(app.patient)}
-                    title="Ver expediente clínico"
-                  >
-                    {app.patient?.full_name || 'Paciente no asignado'}
-                  </span>
-                  <div className="app-patient-meta">
-                    <span>{app.patient?.document_id}</span>
-                    {app.patient?.phone && (
-                      <>
-                        <span>•</span>
-                        <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                          <Phone size={12} />
-                          {app.patient.phone}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                {/* Tipo de Ingreso y Diagnóstico / Motivo */}
-                <div className="app-reason-block">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '2px' }}>
-                    <span 
-                      style={{ 
-                        padding: '2px 8px', 
-                        borderRadius: 'var(--radius-full)', 
-                        fontSize: '0.7rem', 
-                        fontWeight: 700,
-                        background: typeBadge.bg, 
-                        color: typeBadge.text, 
-                        border: `1px solid ${typeBadge.border}`,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '4px'
-                      }}
-                    >
-                      {typeBadge.icon}
-                      {typeBadge.label}
-                    </span>
-
-                    {app.room_bed && (
-                      <span style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px' }}>
-                        <BedDouble size={12} /> {app.room_bed}
-                      </span>
-                    )}
-                  </div>
-
-                  <span className="app-reason">{app.reason}</span>
-                  <span className="app-doctor">{app.doctor_name}</span>
-                </div>
-
-                {/* Cobro y Estado Financiero */}
-                <div>
-                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                    ${Number(app.cost || 0).toLocaleString('es-MX', { minimumFractionDigits: 2 })}
-                  </div>
-                  <button 
-                    onClick={() => {
-                      const next = app.payment_status === 'pagado' ? 'pendiente' : (app.payment_status === 'pendiente' ? 'anticipo' : 'pagado');
-                      onUpdatePaymentStatus(app.id, next);
-                    }}
-                    style={{
-                      background: paymentBadge.bg,
-                      color: paymentBadge.text,
-                      border: `1px solid ${paymentBadge.border}`,
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-full)',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      marginTop: '4px',
-                      display: 'inline-block'
-                    }}
-                    title="Haz clic para alternar estado de pago"
-                  >
-                    {paymentBadge.label}
-                  </button>
-                </div>
-
-                {/* Estado de Admisión */}
-                <div>
-                  <span className={`status-badge ${app.status}`}>
-                    {app.status === 'atendida' ? 'Alta / Atendida' : (app.status === 'confirmada' ? 'Admitido' : app.status)}
-                  </span>
-                </div>
-
-                {/* Acciones */}
-                <div className="app-actions">
-                  {app.status !== 'atendida' && (
-                    <button 
-                      className="btn-action-icon success" 
-                      title="Dar de Alta / Marcar como Atendida"
-                      onClick={() => onUpdateStatus(app.id, 'atendida')}
-                    >
-                      <Check size={16} />
-                    </button>
-                  )}
-
-                  {app.status !== 'confirmada' && app.status !== 'atendida' && (
-                    <button 
-                      className="btn-action-icon" 
-                      title="Confirmar Admisión"
-                      onClick={() => onUpdateStatus(app.id, 'confirmada')}
-                    >
-                      <CheckCircle2 size={16} color="#34d399" />
-                    </button>
-                  )}
-
-                  {app.status !== 'cancelada' && app.status !== 'atendida' && (
-                    <button 
-                      className="btn-action-icon danger" 
-                      title="Cancelar Ingreso"
-                      onClick={() => onUpdateStatus(app.id, 'cancelada')}
-                    >
-                      <XCircle size={16} />
-                    </button>
-                  )}
-
-                  {app.patient && (
-                    <button 
-                      className="btn-action-icon" 
-                      title="Ver Expediente"
-                      onClick={() => onSelectPatient(app.patient)}
-                    >
-                      <FileText size={16} />
-                    </button>
-                  )}
-
-                  <button 
-                    className="btn-action-icon danger" 
-                    title="Eliminar registro"
-                    onClick={() => onDeleteAppointment(app.id)}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }

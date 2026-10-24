@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import AppointmentsView from './components/AppointmentsView';
 import PatientsView from './components/PatientsView';
+import BedsView from './components/BedsView';
 import StatsView from './components/StatsView';
 import PricesView from './components/PricesView';
 import NewAppointmentModal from './components/NewAppointmentModal';
@@ -10,13 +12,8 @@ import PatientDetailModal from './components/PatientDetailModal';
 import SupabaseConfigModal from './components/SupabaseConfigModal';
 import LoginView from './components/LoginView';
 import { 
-  Building2, 
-  Users, 
-  BarChart3, 
-  DollarSign,
   AlertCircle, 
-  CheckCircle2, 
-  X 
+  CheckCircle2 
 } from 'lucide-react';
 import { 
   getSupabaseConfig, 
@@ -35,19 +32,53 @@ import {
 } from './lib/supabase';
 
 export default function App() {
+  // Manejo de Tema Global
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('elrosario_theme') || localStorage.getItem('saludnova_theme');
+    if (saved) return saved;
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+      return 'light';
+    }
+    return 'dark';
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    localStorage.setItem('elrosario_theme', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
+
+  // Estado del Sidebar Colapsable
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    return localStorage.getItem('elrosario_sidebar_collapsed') === 'true';
+  });
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed(prev => {
+      const next = !prev;
+      localStorage.setItem('elrosario_sidebar_collapsed', String(next));
+      return next;
+    });
+  };
+
+  // Turno Activo en la cabecera
+  const [currentShift, setCurrentShift] = useState('matutino');
+  const toggleShift = () => setCurrentShift(prev => prev === 'matutino' ? 'vespertino' : 'matutino');
+
   // Estado de usuario y autenticación
   const [activeUser, setActiveUser] = useState(() => {
     const saved = localStorage.getItem('elrosario_user') || localStorage.getItem('saludnova_user');
     return saved ? JSON.parse(saved) : {
       id: 'user-medico-1',
-      name: 'Dr. Alejandro Morales',
-      email: 'dr.morales@clinicaelrosario.com',
-      role: 'Médico Titular',
-      specialty: 'Medicina General'
+      name: 'Dr. Ernesto Palma',
+      email: 'dr.palma@medicaelrosario.com',
+      role: 'Médico Cirujano',
+      specialty: 'Cirugía General'
     };
   });
 
-  // Pestaña activa ('appointments' | 'patients' | 'prices' | 'stats')
+  // Pestaña activa ('appointments' | 'patients' | 'beds' | 'prices' | 'stats')
   const [activeTab, setActiveTab] = useState('appointments');
 
   // Fecha seleccionada para admisiones (formato YYYY-MM-DD)
@@ -239,13 +270,13 @@ export default function App() {
 
   // Intercambiar rol rápido (Médico <-> Recepción)
   const handleSwitchUser = () => {
-    if (activeUser.role === 'Médico Titular') {
+    if (activeUser.role.includes('Médico')) {
       const newUser = {
         id: 'user-recepcion-1',
         name: 'Valeria Cordero',
-        email: 'recepcion@clinicaelrosario.com',
+        email: 'recepcion@medicaelrosario.com',
         role: 'Recepción y Admisión',
-        specialty: 'Administración'
+        specialty: 'Administración Hospitalaria'
       };
       setActiveUser(newUser);
       localStorage.setItem('elrosario_user', JSON.stringify(newUser));
@@ -253,10 +284,10 @@ export default function App() {
     } else {
       const newUser = {
         id: 'user-medico-1',
-        name: 'Dr. Alejandro Morales',
-        email: 'dr.morales@clinicaelrosario.com',
-        role: 'Médico Titular',
-        specialty: 'Medicina General'
+        name: 'Dr. Ernesto Palma',
+        email: 'dr.palma@medicaelrosario.com',
+        role: 'Médico Cirujano',
+        specialty: 'Cirugía General'
       };
       setActiveUser(newUser);
       localStorage.setItem('elrosario_user', JSON.stringify(newUser));
@@ -285,97 +316,85 @@ export default function App() {
     : [];
 
   return (
-    <div className="app-container">
-      {/* Barra de Navegación Superior */}
-      <Navbar 
-        supabaseConfig={supabaseConfig}
-        onOpenConfig={() => setIsConfigModalOpen(true)}
-        activeUser={activeUser}
-        onSwitchUser={handleSwitchUser}
-        onLogout={handleLogout}
+    <div className="hospital-layout">
+      {/* BARRA LATERAL IZQUIERDA (SIDEBAR) */}
+      <Sidebar 
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        patientCount={patients.length}
+        admissionCount={appointments.length}
       />
 
-      {/* Contenido Principal */}
-      <main className="content-wrapper">
-        {/* Pestañas de Navegación Administrativa */}
-        <nav className="tabs-container" aria-label="Módulos administrativos de la clínica">
-          <button 
-            className={`tab-btn ${activeTab === 'appointments' ? 'active' : ''}`}
-            onClick={() => setActiveTab('appointments')}
-          >
-            <Building2 size={18} />
-            Recepción y Admisiones
-          </button>
+      {/* ÁREA DE TRABAJO PRINCIPAL */}
+      <div className="hospital-main">
+        {/* HEADER EJECUTIVO SUPERIOR */}
+        <Navbar 
+          supabaseConfig={supabaseConfig}
+          onOpenConfig={() => setIsConfigModalOpen(true)}
+          activeUser={activeUser}
+          onSwitchUser={handleSwitchUser}
+          onLogout={handleLogout}
+          currentShift={currentShift}
+          onToggleShift={toggleShift}
+        />
 
-          <button 
-            className={`tab-btn ${activeTab === 'patients' ? 'active' : ''}`}
-            onClick={() => setActiveTab('patients')}
-          >
-            <Users size={18} />
-            Expedientes de Pacientes
-          </button>
+        {/* CONTENEDOR DE CONTENIDO */}
+        <main className="content-container">
+          {activeTab === 'appointments' && (
+            <AppointmentsView 
+              appointments={appointments}
+              selectedDate={selectedDate}
+              onChangeDate={setSelectedDate}
+              onOpenNewAppointment={() => {
+                setSelectedPatient(null);
+                setIsNewAppointmentModalOpen(true);
+              }}
+              onUpdateStatus={handleUpdateStatus}
+              onUpdatePaymentStatus={handleUpdatePaymentStatus}
+              onDeleteAppointment={handleDeleteAppointment}
+              onSelectPatient={handleSelectPatient}
+            />
+          )}
 
-          <button 
-            className={`tab-btn ${activeTab === 'prices' ? 'active' : ''}`}
-            onClick={() => setActiveTab('prices')}
-          >
-            <DollarSign size={18} />
-            Configurar Precios y Tarifas
-          </button>
+          {activeTab === 'patients' && (
+            <PatientsView 
+              patients={patients}
+              onOpenNewPatient={() => setIsNewPatientModalOpen(true)}
+              onSelectPatient={handleSelectPatient}
+              onScheduleForPatient={handleScheduleForPatient}
+            />
+          )}
 
-          <button 
-            className={`tab-btn ${activeTab === 'stats' ? 'active' : ''}`}
-            onClick={() => setActiveTab('stats')}
-          >
-            <BarChart3 size={18} />
-            Control Administrativo
-          </button>
-        </nav>
+          {activeTab === 'beds' && (
+            <BedsView 
+              appointments={allAppointments}
+              onSelectPatient={handleSelectPatient}
+            />
+          )}
 
-        {/* Vistas según pestaña activa */}
-        {activeTab === 'appointments' && (
-          <AppointmentsView 
-            appointments={appointments}
-            selectedDate={selectedDate}
-            onChangeDate={setSelectedDate}
-            onOpenNewAppointment={() => {
-              setSelectedPatient(null);
-              setIsNewAppointmentModalOpen(true);
-            }}
-            onUpdateStatus={handleUpdateStatus}
-            onUpdatePaymentStatus={handleUpdatePaymentStatus}
-            onDeleteAppointment={handleDeleteAppointment}
-            onSelectPatient={handleSelectPatient}
-          />
-        )}
+          {activeTab === 'prices' && (
+            <PricesView 
+              services={services}
+              onSaveService={handleSaveService}
+              onUpdateService={handleUpdateService}
+              onDeleteService={handleDeleteService}
+            />
+          )}
 
-        {activeTab === 'patients' && (
-          <PatientsView 
-            patients={patients}
-            onOpenNewPatient={() => setIsNewPatientModalOpen(true)}
-            onSelectPatient={handleSelectPatient}
-            onScheduleForPatient={handleScheduleForPatient}
-          />
-        )}
+          {activeTab === 'stats' && (
+            <StatsView 
+              appointments={allAppointments}
+              patients={patients}
+            />
+          )}
+        </main>
+      </div>
 
-        {activeTab === 'prices' && (
-          <PricesView 
-            services={services}
-            onSaveService={handleSaveService}
-            onUpdateService={handleUpdateService}
-            onDeleteService={handleDeleteService}
-          />
-        )}
-
-        {activeTab === 'stats' && (
-          <StatsView 
-            appointments={allAppointments}
-            patients={patients}
-          />
-        )}
-      </main>
-
-      {/* Modales */}
+      {/* MODALES */}
       <NewAppointmentModal 
         isOpen={isNewAppointmentModalOpen}
         onClose={() => setIsNewAppointmentModalOpen(false)}
@@ -408,11 +427,11 @@ export default function App() {
         onSaveConfig={handleSaveConfig}
       />
 
-      {/* Toast Notifications */}
+      {/* NOTIFICACIONES TOAST */}
       <div className="toast-container" aria-live="polite">
         {toasts.map(t => (
           <div key={t.id} className={`toast ${t.type}`}>
-            {t.type === 'error' ? <AlertCircle size={18} color="#ef4444" /> : <CheckCircle2 size={18} color="#10b981" />}
+            {t.type === 'error' ? <AlertCircle size={18} color="#dc2626" /> : <CheckCircle2 size={18} color="#059669" />}
             <span>{t.message}</span>
           </div>
         ))}

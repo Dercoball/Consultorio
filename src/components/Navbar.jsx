@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Stethoscope, 
   Database, 
+  Clock, 
   Sun, 
   Moon, 
-  Clock, 
   UserCheck, 
-  LogOut,
-  Sparkles
+  LogOut, 
+  Activity,
+  Calendar,
+  Building
 } from 'lucide-react';
 
 export default function Navbar({ 
@@ -15,125 +16,127 @@ export default function Navbar({
   onOpenConfig, 
   activeUser, 
   onSwitchUser, 
-  onLogout 
+  onLogout,
+  currentShift = 'matutino',
+  onToggleShift
 }) {
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('elrosario_theme') || localStorage.getItem('saludnova_theme');
-    if (saved) return saved;
-    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
-      return 'light';
-    }
-    return 'dark';
-  });
   const [currentTime, setCurrentTime] = useState(new Date());
-
-  useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('elrosario_theme', theme);
-  }, [theme]);
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  const toggleTheme = () => {
-    setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-  };
-
   const formattedTime = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const formattedDate = currentTime.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
 
   return (
-    <header className="navbar">
-      <div className="navbar-inner">
-        {/* Marca y Logo */}
-        <div className="brand">
-          <div className="brand-icon-box">
-            <Stethoscope size={24} strokeWidth={2.2} />
-          </div>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="brand-title">Clínica El Rosario</span>
-              <span className="brand-badge">Médica</span>
-            </div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              Clínica Médica El Rosario • Gestión Interna
-            </div>
-          </div>
-        </div>
-
-        {/* Reloj y Fecha del Consultorio */}
-        <div style={{ display: 'none', md: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
-          <Clock size={16} color="var(--teal-400)" />
-          <span style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{formattedTime}</span>
-          <span style={{ color: 'var(--text-muted)' }}>•</span>
-          <span style={{ textTransform: 'capitalize' }}>{formattedDate}</span>
-        </div>
-
-        {/* Acciones y Conectividad */}
-        <div className="nav-actions">
-          {/* Píldora de Estado Supabase */}
-          <button 
-            className={`connection-pill ${supabaseConfig.isConfigured ? 'connected' : ''}`}
-            onClick={onOpenConfig}
-            title="Haz clic para configurar tu conexión a Supabase"
-          >
-            <span className={`dot-indicator ${supabaseConfig.isConfigured ? 'live' : ''}`}></span>
-            <Database size={14} />
-            <span>{supabaseConfig.isConfigured ? 'Supabase Conectado' : 'Modo Demo (Conectar)'}</span>
-          </button>
-
-          {/* Interruptor Deslizable de Tema Claro/Oscuro */}
-          <button 
-            className={`theme-toggle-switch ${theme}`} 
-            onClick={toggleTheme} 
-            role="switch"
-            aria-checked={theme === 'dark'}
-            title={`Actualmente en ${theme === 'dark' ? 'Modo Oscuro' : 'Modo Claro'}. Haz clic para cambiar.`}
-          >
-            <div className="theme-toggle-track">
-              <span className={`theme-toggle-option ${theme === 'light' ? 'active' : ''}`}>
-                <Sun size={13} color={theme === 'light' ? '#d97706' : 'var(--text-muted)'} />
-                <span className="theme-toggle-label">Claro</span>
-              </span>
-              <span className={`theme-toggle-option ${theme === 'dark' ? 'active' : ''}`}>
-                <Moon size={13} color={theme === 'dark' ? '#818cf8' : 'var(--text-muted)'} />
-                <span className="theme-toggle-label">Oscuro</span>
-              </span>
-              <div className={`theme-toggle-thumb ${theme}`} />
-            </div>
-          </button>
-
-          {/* Perfil del Usuario Activo */}
-          {activeUser && (
-            <div className="user-badge">
-              <div className="user-avatar">
-                {activeUser.name.charAt(0)}
-              </div>
-              <div className="user-info">
-                <span className="user-name">{activeUser.name}</span>
-                <span className="user-role">{activeUser.role}</span>
-              </div>
-              <button 
-                className="btn-icon" 
-                style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
-                onClick={onSwitchUser}
-                title="Cambiar entre Médico y Recepción"
-              >
-                <UserCheck size={16} />
-              </button>
-              <button 
-                className="btn-icon" 
-                style={{ width: '28px', height: '28px', border: 'none', background: 'transparent' }}
-                onClick={onLogout}
-                title="Cerrar sesión"
-              >
-                <LogOut size={16} color="#f87171" />
-              </button>
-            </div>
+    <header className="hospital-header">
+      {/* Lado Izquierdo: Turno Hospitalario Activo y Reloj */}
+      <div className="header-left">
+        {/* Banner de Turno Activo */}
+        <div 
+          className={`active-shift-banner ${currentShift === 'vespertino' ? 'vespertino' : ''}`}
+          onClick={onToggleShift}
+          style={{ cursor: 'pointer' }}
+          title="Haz clic para alternar filtro rápido de turno"
+        >
+          {currentShift === 'matutino' ? (
+            <>
+              <Sun size={15} color="#d97706" />
+              <span>Turno Matutino (08:00 - 14:00 hrs)</span>
+            </>
+          ) : (
+            <>
+              <Moon size={15} color="#818cf8" />
+              <span>Turno Vespertino (14:00 - 21:00 hrs)</span>
+            </>
           )}
         </div>
+
+        {/* Reloj y Fecha Clínica */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '0.82rem' }}>
+          <Clock size={15} color="var(--teal-primary)" />
+          <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{formattedTime}</span>
+          <span>•</span>
+          <span style={{ textTransform: 'capitalize' }}>{formattedDate}</span>
+        </div>
+      </div>
+
+      {/* Lado Derecho: Estado Supabase y Personal en Turno */}
+      <div className="header-right">
+        {/* Píldora de Estado Supabase */}
+        <button 
+          className="btn-secondary"
+          onClick={onOpenConfig}
+          style={{ padding: '6px 12px', fontSize: '0.78rem', display: 'flex', alignItems: 'center', gap: '7px' }}
+          title="Configurar base de datos Supabase"
+        >
+          <span style={{ 
+            width: '8px', 
+            height: '8px', 
+            borderRadius: '50%', 
+            background: supabaseConfig.isConfigured ? '#059669' : '#d97706',
+            boxShadow: supabaseConfig.isConfigured ? '0 0 6px #059669' : 'none'
+          }} />
+          <Database size={13} />
+          <span>{supabaseConfig.isConfigured ? 'Supabase Conectado' : 'Modo Demo (Conectar)'}</span>
+        </button>
+
+        {/* Perfil del Personal en Turno */}
+        {activeUser && (
+          <div style={{ 
+            display: 'flex', 
+            alignItems: 'center', 
+            gap: '10px', 
+            background: 'var(--bg-surface)', 
+            padding: '4px 10px', 
+            borderRadius: 'var(--radius-sm)', 
+            border: '1px solid var(--border-subtle)' 
+          }}>
+            <div style={{ 
+              width: '28px', 
+              height: '28px', 
+              borderRadius: 'var(--radius-xs)', 
+              background: 'linear-gradient(135deg, #0d9488, #2563eb)', 
+              color: 'white', 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              fontWeight: 800, 
+              fontSize: '0.76rem' 
+            }}>
+              {activeUser.name.charAt(0)}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-primary)', lineHeight: 1.2 }}>
+                {activeUser.name}
+              </span>
+              <span style={{ fontSize: '0.68rem', color: 'var(--teal-primary)', fontWeight: 600 }}>
+                {activeUser.role} • {activeUser.specialty || 'Clínica'}
+              </span>
+            </div>
+
+            <button 
+              className="btn-action-icon" 
+              onClick={onSwitchUser}
+              title="Cambiar usuario (Médico / Recepción)"
+              style={{ width: '26px', height: '26px' }}
+            >
+              <UserCheck size={14} />
+            </button>
+
+            <button 
+              className="btn-action-icon danger" 
+              onClick={onLogout}
+              title="Cerrar sesión"
+              style={{ width: '26px', height: '26px' }}
+            >
+              <LogOut size={14} />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );
