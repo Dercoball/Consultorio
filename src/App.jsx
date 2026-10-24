@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import Sidebar from './components/Sidebar';
 import Navbar from './components/Navbar';
 import AppointmentsView from './components/AppointmentsView';
 import PatientsView from './components/PatientsView';
@@ -48,19 +47,6 @@ export default function App() {
   }, [theme]);
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
-
-  // Estado del Sidebar Colapsable
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    return localStorage.getItem('elrosario_sidebar_collapsed') === 'true';
-  });
-
-  const toggleSidebar = () => {
-    setSidebarCollapsed(prev => {
-      const next = !prev;
-      localStorage.setItem('elrosario_sidebar_collapsed', String(next));
-      return next;
-    });
-  };
 
   // Turno Activo en la cabecera
   const [currentShift, setCurrentShift] = useState('matutino');
@@ -316,34 +302,27 @@ export default function App() {
     : [];
 
   return (
-    <div className="hospital-layout">
-      {/* BARRA LATERAL IZQUIERDA (SIDEBAR) */}
-      <Sidebar 
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+      {/* 1. BARRA SUPERIOR UNIFICADA (100% ANCHO) */}
+      <Navbar 
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebar}
+        admissionCount={appointments.length}
+        patientCount={patients.length}
+        currentShift={currentShift}
+        onToggleShift={toggleShift}
         theme={theme}
         onToggleTheme={toggleTheme}
-        patientCount={patients.length}
-        admissionCount={appointments.length}
+        supabaseConfig={supabaseConfig}
+        onOpenConfig={() => setIsConfigModalOpen(true)}
+        activeUser={activeUser}
+        onSwitchUser={handleSwitchUser}
+        onLogout={handleLogout}
       />
 
-      {/* ÁREA DE TRABAJO PRINCIPAL */}
-      <div className="hospital-main">
-        {/* HEADER EJECUTIVO SUPERIOR */}
-        <Navbar 
-          supabaseConfig={supabaseConfig}
-          onOpenConfig={() => setIsConfigModalOpen(true)}
-          activeUser={activeUser}
-          onSwitchUser={handleSwitchUser}
-          onLogout={handleLogout}
-          currentShift={currentShift}
-          onToggleShift={toggleShift}
-        />
-
-        {/* CONTENEDOR DE CONTENIDO */}
-        <main className="content-container">
+      {/* 2. ESPACIO DE TRABAJO (MAX-WIDTH: 1720PX CENTRADO) */}
+      <main className="main-content-area">
+        <div className="content-container">
           {activeTab === 'appointments' && (
             <AppointmentsView 
               appointments={appointments}
@@ -391,8 +370,8 @@ export default function App() {
               patients={patients}
             />
           )}
-        </main>
-      </div>
+        </div>
+      </main>
 
       {/* MODALES */}
       <NewAppointmentModal 

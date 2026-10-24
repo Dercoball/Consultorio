@@ -1,19 +1,18 @@
 /* ================================================================
    CLÍNICA MÉDICA EL ROSARIO SA DE CV
-   HOSPITAL INFORMATION SYSTEM (HIS / EHR) DESIGN SYSTEM
+   UNIFIED EXECUTIVE HOSPITAL INFORMATION SYSTEM (HIS / EHR)
    Normativa COFEPRIS / NOM-026-SSA3-2012
    ================================================================ */
 
 :root {
   --font-main: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 
-  /* Paleta Hospitalaria Ejecutiva (Modo Oscuro) */
+  /* Modo Oscuro Hospitalario */
   --navy-950: #060a12;
   --navy-900: #0a1120;
   --navy-800: #0f172a;
   --navy-700: #1e293b;
   --navy-600: #334155;
-  --navy-500: #475569;
 
   --bg-deep: var(--navy-950);
   --bg-surface: var(--navy-900);
@@ -23,13 +22,11 @@
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-focus: #0d9488;
 
-  /* Textos */
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
   --text-inverse: #060a12;
 
-  /* Acentos Médicos y Triage */
   --teal-primary: #0d9488;
   --teal-light: #14b8a6;
   --blue-medical: #2563eb;
@@ -38,7 +35,6 @@
   --red-urgency: #dc2626;
   --emerald-paid: #059669;
 
-  /* Badges */
   --badge-matutino-bg: rgba(245, 158, 11, 0.12);
   --badge-matutino-text: #fbbf24;
   --badge-matutino-border: rgba(245, 158, 11, 0.25);
@@ -47,7 +43,6 @@
   --badge-vespertino-text: #818cf8;
   --badge-vespertino-border: rgba(99, 102, 241, 0.25);
 
-  /* Sombras y Radios */
   --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 12px -2px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 12px 24px -4px rgba(0, 0, 0, 0.5);
@@ -59,16 +54,14 @@
   --radius-full: 9999px;
 
   --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  --sidebar-width: 260px;
-  --sidebar-collapsed-width: 74px;
 }
 
 /* Modo Claro Hospitalario de Alto Contraste */
 [data-theme='light'] {
-  --bg-deep: #f4f6f9;
+  --bg-deep: #f8fafc;
   --bg-surface: #ffffff;
   --bg-card: #ffffff;
-  --bg-card-hover: #f8fafc;
+  --bg-card-hover: #f1f5f9;
   --bg-input: #ffffff;
   --border-subtle: #e2e8f0;
   --border-focus: #0d9488;
@@ -91,7 +84,6 @@
   --badge-vespertino-border: #c7d2fe;
 }
 
-/* Reset y Base */
 *, *::before, *::after {
   box-sizing: border-box;
   margin: 0;
@@ -114,216 +106,205 @@ button, input, select, textarea {
 }
 
 /* ================================================================
-   HOSPITAL LAYOUT (SIDEBAR + MAIN CANVAS)
+   BARRA SUPERIOR UNIFICADA (100% ANCHO)
    ================================================================ */
-.hospital-layout {
-  display: flex;
-  min-height: 100vh;
+.unified-navbar {
   width: 100%;
-}
-
-/* SIDEBAR CLÍNICO */
-.hospital-sidebar {
-  width: var(--sidebar-width);
+  height: 68px;
   background: var(--bg-surface);
-  border-right: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
+  border-bottom: 1px solid var(--border-subtle);
   position: sticky;
   top: 0;
-  height: 100vh;
-  z-index: 40;
-  transition: width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  flex-shrink: 0;
+  z-index: 50;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: var(--shadow-sm);
+  transition: var(--transition);
 }
 
-.hospital-sidebar.collapsed {
-  width: var(--sidebar-collapsed-width);
-}
-
-.sidebar-header {
-  padding: 18px 16px;
-  border-bottom: 1px solid var(--border-subtle);
+.unified-navbar-inner {
+  max-width: 1780px;
+  margin: 0 auto;
+  height: 100%;
+  padding: 0 24px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 20px;
 }
 
-.sidebar-brand {
+/* Sección Izquierda: Logo y Conmutador */
+.navbar-brand-section {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   text-decoration: none;
-  overflow: hidden;
+  flex-shrink: 0;
 }
 
-.sidebar-logo {
-  width: 38px;
-  height: 38px;
+.navbar-logo-box {
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
   background: linear-gradient(135deg, #0d9488, #0f766e);
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
+  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.35);
   flex-shrink: 0;
-  box-shadow: 0 2px 8px rgba(13, 148, 136, 0.3);
 }
 
-.sidebar-brand-text {
+.navbar-brand-details {
   display: flex;
   flex-direction: column;
-  white-space: nowrap;
 }
 
-.sidebar-brand-name {
+.navbar-brand-title {
+  font-size: 1.05rem;
   font-weight: 800;
-  font-size: 0.95rem;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
-}
-
-.sidebar-brand-sub {
-  font-size: 0.68rem;
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.sidebar-nav {
-  padding: 16px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  overflow-y: auto;
-}
-
-.sidebar-nav-item {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
+  gap: 8px;
+}
+
+.navbar-brand-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.phone-tag {
+  color: var(--teal-primary);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* Sección Central: Pestañas de Navegación Ejecutivas */
+.navbar-tabs-container {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-deep);
+  padding: 4px 6px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+}
+
+.nav-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
   border-radius: var(--radius-sm);
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-secondary);
-  font-size: 0.86rem;
+  font-size: 0.84rem;
   font-weight: 600;
   cursor: pointer;
-  width: 100%;
-  text-align: left;
   transition: var(--transition);
   white-space: nowrap;
 }
 
-.sidebar-nav-item:hover {
-  background: rgba(255, 255, 255, 0.04);
+.nav-tab-btn:hover {
   color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
 }
 
-[data-theme='light'] .sidebar-nav-item:hover {
-  background: #f1f5f9;
+[data-theme='light'] .nav-tab-btn:hover {
+  background: rgba(15, 23, 42, 0.04);
 }
 
-.sidebar-nav-item.active {
-  background: rgba(13, 148, 136, 0.12);
-  border-color: rgba(13, 148, 136, 0.35);
-  color: var(--teal-light);
+.nav-tab-btn.active {
+  background: var(--bg-surface);
+  color: var(--teal-primary);
+  border-color: var(--border-subtle);
+  box-shadow: var(--shadow-sm);
+  font-weight: 700;
 }
 
-[data-theme='light'] .sidebar-nav-item.active {
-  background: #f0fdfa;
-  border-color: #99f6e4;
+[data-theme='light'] .nav-tab-btn.active {
+  background: #ffffff;
   color: #0d9488;
+  border-color: #cbd5e1;
 }
 
-.sidebar-badge {
-  margin-left: auto;
-  font-size: 0.7rem;
-  padding: 2px 7px;
+.tab-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
   border-radius: var(--radius-full);
   background: var(--navy-700);
   color: var(--text-muted);
 }
 
-[data-theme='light'] .sidebar-badge {
+[data-theme='light'] .tab-badge {
   background: #e2e8f0;
   color: #475569;
 }
 
-.sidebar-footer {
-  padding: 14px 12px;
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.nav-tab-btn.active .tab-badge {
+  background: rgba(13, 148, 136, 0.15);
+  color: var(--teal-primary);
 }
 
-/* ÁREA PRINCIPAL */
-.hospital-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-/* HEADER EJECUTIVO SUPERIOR */
-.hospital-header {
-  height: 64px;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-subtle);
-  padding: 0 24px;
+/* Sección Derecha: Acciones, Turno y Perfil */
+.navbar-actions-section {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  position: sticky;
-  top: 0;
-  z-index: 30;
-  backdrop-filter: blur(8px);
+  gap: 12px;
+  flex-shrink: 0;
 }
 
-.header-left {
+.shift-pill-btn {
   display: flex;
   align-items: center;
-  gap: 16px;
-}
-
-.active-shift-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 14px;
+  gap: 7px;
+  padding: 6px 12px;
   border-radius: var(--radius-full);
-  font-size: 0.8rem;
+  font-size: 0.78rem;
   font-weight: 700;
   background: var(--badge-matutino-bg);
   border: 1px solid var(--badge-matutino-border);
   color: var(--badge-matutino-text);
+  cursor: pointer;
+  transition: var(--transition);
 }
 
-.active-shift-banner.vespertino {
+.shift-pill-btn.vespertino {
   background: var(--badge-vespertino-bg);
   border-color: var(--badge-vespertino-border);
   color: var(--badge-vespertino-text);
 }
 
-.header-right {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.content-container {
-  padding: 24px;
-  max-width: 1680px;
-  width: 100%;
-  margin: 0 auto;
+.shift-pill-btn:hover {
+  filter: brightness(1.05);
 }
 
 /* ================================================================
-   TARJETAS KPI EJECUTIVAS (ALTA DENSIDAD)
+   ÁREA DE CONTENIDO (MAX-WIDTH 1720px CENTRADO)
+   ================================================================ */
+.main-content-area {
+  width: 100%;
+  min-height: calc(100vh - 68px);
+}
+
+.content-container {
+  max-width: 1720px;
+  margin: 0 auto;
+  padding: 24px 28px 48px;
+  width: 100%;
+}
+
+/* ================================================================
+   TARJETAS KPI FINANCIERAS Y DE ADMISIÓN
    ================================================================ */
 .kpi-grid {
   display: grid;
@@ -344,7 +325,7 @@ button, input, select, textarea {
 }
 
 .kpi-card:hover {
-  border-color: rgba(13, 148, 136, 0.4);
+  border-color: rgba(13, 148, 136, 0.35);
   box-shadow: var(--shadow-sm);
 }
 
@@ -568,7 +549,7 @@ button, input, select, textarea {
   position: relative;
   display: flex;
   align-items: center;
-  width: 130px;
+  width: 124px;
   height: 26px;
 }
 
@@ -863,22 +844,84 @@ button, input, select, textarea {
 .toast.error { border-left-color: #dc2626; }
 .toast.success { border-left-color: #059669; }
 
+/* PACIENTES EN GRID */
+.patients-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.patient-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: var(--transition);
+}
+
+.patient-card:hover {
+  border-color: var(--teal-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.patient-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, #1e293b, #0f172a);
+  color: var(--teal-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+[data-theme='light'] .patient-avatar {
+  background: #f1f5f9;
+  color: #0d9488;
+}
+
+.patient-details-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: var(--bg-input);
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  font-size: 0.78rem;
+}
+
 /* RESPONSIVE */
-@media (max-width: 1200px) {
-  .kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
+@media (max-width: 1400px) {
+  .unified-navbar-inner {
+    padding: 0 16px;
+    gap: 12px;
+  }
+  .nav-tab-btn {
+    padding: 7px 10px;
+    font-size: 0.78rem;
   }
 }
 
-@media (max-width: 768px) {
-  .hospital-sidebar {
-    position: fixed;
-    left: -260px;
+@media (max-width: 1100px) {
+  .unified-navbar {
+    height: auto;
+    padding: 10px 0;
   }
-  .hospital-sidebar.mobile-open {
-    left: 0;
+  .unified-navbar-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .navbar-tabs-container {
+    overflow-x: auto;
+    width: 100%;
   }
   .kpi-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, 1fr);
   }
 }
