@@ -17,12 +17,19 @@ export default function Navbar({
   onSwitchUser, 
   onLogout 
 }) {
-  const [theme, setTheme] = useState(localStorage.getItem('saludnova_theme') || 'dark');
+  const [theme, setTheme] = useState(() => {
+    const saved = localStorage.getItem('elrosario_theme') || localStorage.getItem('saludnova_theme');
+    if (saved) return saved;
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+      return 'light';
+    }
+    return 'dark';
+  });
   const [currentTime, setCurrentTime] = useState(new Date());
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('saludnova_theme', theme);
+    localStorage.setItem('elrosario_theme', theme);
   }, [theme]);
 
   useEffect(() => {
@@ -77,13 +84,25 @@ export default function Navbar({
             <span>{supabaseConfig.isConfigured ? 'Supabase Conectado' : 'Modo Demo (Conectar)'}</span>
           </button>
 
-          {/* Selector de Tema */}
+          {/* Interruptor Deslizable de Tema Claro/Oscuro */}
           <button 
-            className="btn-icon" 
+            className={`theme-toggle-switch ${theme}`} 
             onClick={toggleTheme} 
-            title={`Cambiar a modo ${theme === 'dark' ? 'claro' : 'oscuro'}`}
+            role="switch"
+            aria-checked={theme === 'dark'}
+            title={`Actualmente en ${theme === 'dark' ? 'Modo Oscuro' : 'Modo Claro'}. Haz clic para cambiar.`}
           >
-            {theme === 'dark' ? <Sun size={18} color="#fbbf24" /> : <Moon size={18} color="#0d9488" />}
+            <div className="theme-toggle-track">
+              <span className={`theme-toggle-option ${theme === 'light' ? 'active' : ''}`}>
+                <Sun size={13} color={theme === 'light' ? '#d97706' : 'var(--text-muted)'} />
+                <span className="theme-toggle-label">Claro</span>
+              </span>
+              <span className={`theme-toggle-option ${theme === 'dark' ? 'active' : ''}`}>
+                <Moon size={13} color={theme === 'dark' ? '#818cf8' : 'var(--text-muted)'} />
+                <span className="theme-toggle-label">Oscuro</span>
+              </span>
+              <div className={`theme-toggle-thumb ${theme}`} />
+            </div>
           </button>
 
           {/* Perfil del Usuario Activo */}
