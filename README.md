@@ -1,4 +1,4 @@
-# 🩺 SaludNova — Sistema Web para Consultorio Médico
+# 🩺 Clínica Médica El Rosario — Sistema Web Interno
 
 Sistema web interno para la gestión integral de citas, expedientes clínicos y sincronización en tiempo real con **Supabase** (PostgreSQL).
 

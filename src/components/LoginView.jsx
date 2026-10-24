@@ -21,7 +21,7 @@ export default function LoginView({ onLoginSuccess }) {
       onLoginSuccess({
         id: 'user-medico-1',
         name: 'Dr. Alejandro Morales',
-        email: 'dr.morales@saludnova.com',
+        email: 'dr.morales@clinicaelrosario.com',
         role: 'Médico Titular',
         specialty: 'Medicina General'
       });
@@ -29,7 +29,7 @@ export default function LoginView({ onLoginSuccess }) {
       onLoginSuccess({
         id: 'user-recepcion-1',
         name: 'Valeria Cordero',
-        email: 'recepcion@saludnova.com',
+        email: 'recepcion@clinicaelrosario.com',
         role: 'Recepción y Citas',
         specialty: 'Administración'
       });
@@ -59,7 +59,7 @@ export default function LoginView({ onLoginSuccess }) {
             name: data.user.user_metadata?.full_name || email.split('@')[0],
             email: data.user.email,
             role: 'Personal Autorizado',
-            specialty: 'Consultorio'
+            specialty: 'Clínica Médica El Rosario'
           });
         }
       } catch (err) {
@@ -99,11 +99,11 @@ export default function LoginView({ onLoginSuccess }) {
             <Stethoscope size={30} strokeWidth={2.4} />
           </div>
           <div>
-            <h2 style={{ fontSize: '1.6rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
-              SaludNova
+            <h2 style={{ fontSize: '1.5rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
+              Clínica Médica El Rosario
             </h2>
             <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Acceso Exclusivo al Sistema Interno del Consultorio
+              Acceso Exclusivo al Sistema Interno
             </p>
           </div>
         </div>

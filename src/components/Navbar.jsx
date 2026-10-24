@@ -47,11 +47,11 @@ export default function Navbar({
           </div>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span className="brand-title">SaludNova</span>
-              <span className="brand-badge">Consultorio</span>
+              <span className="brand-title">Clínica El Rosario</span>
+              <span className="brand-badge">Médica</span>
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-              Gestión Clínica Interna
+              Clínica Médica El Rosario • Gestión Interna
             </div>
           </div>
         </div>

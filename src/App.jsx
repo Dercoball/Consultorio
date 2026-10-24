@@ -30,11 +30,11 @@ import {
 export default function App() {
   // Estado de usuario y autenticación (por defecto logueado para facilitar el desarrollo)
   const [activeUser, setActiveUser] = useState(() => {
-    const saved = localStorage.getItem('saludnova_user');
+    const saved = localStorage.getItem('elrosario_user') || localStorage.getItem('saludnova_user');
     return saved ? JSON.parse(saved) : {
       id: 'user-medico-1',
       name: 'Dr. Alejandro Morales',
-      email: 'dr.morales@saludnova.com',
+      email: 'dr.morales@clinicaelrosario.com',
       role: 'Médico Titular',
       specialty: 'Medicina General'
     };
@@ -184,23 +184,23 @@ export default function App() {
       const newUser = {
         id: 'user-recepcion-1',
         name: 'Valeria Cordero',
-        email: 'recepcion@saludnova.com',
+        email: 'recepcion@clinicaelrosario.com',
         role: 'Recepción y Citas',
         specialty: 'Administración'
       };
       setActiveUser(newUser);
-      localStorage.setItem('saludnova_user', JSON.stringify(newUser));
+      localStorage.setItem('elrosario_user', JSON.stringify(newUser));
       addToast('Cambiado a vista de Recepción.');
     } else {
       const newUser = {
         id: 'user-medico-1',
         name: 'Dr. Alejandro Morales',
-        email: 'dr.morales@saludnova.com',
+        email: 'dr.morales@clinicaelrosario.com',
         role: 'Médico Titular',
         specialty: 'Medicina General'
       };
       setActiveUser(newUser);
-      localStorage.setItem('saludnova_user', JSON.stringify(newUser));
+      localStorage.setItem('elrosario_user', JSON.stringify(newUser));
       addToast('Cambiado a vista de Médico.');
     }
   };
