@@ -91,13 +91,13 @@ ALTER PUBLICATION supabase_realtime ADD TABLE public.patients;
 -- 7. DATOS INICIALES: CATÁLOGO DE PRECIOS Y TARIFAS
 INSERT INTO public.services (id, code, name, category, price, description)
 VALUES
-('s1111111-0000-0000-0000-000000000001', 'SRV-CON-01', 'Consulta Medicina General', 'Consulta', 500.00, 'Valoración médica clínica general y diagnóstico.'),
-('s1111111-0000-0000-0000-000000000002', 'SRV-CON-02', 'Consulta con Especialista', 'Consulta', 850.00, 'Pediatría, Cirugía, Ortopedia o Medicina Interna.'),
-('s1111111-0000-0000-0000-000000000003', 'SRV-HOSP-01', 'Hospitalización Estándar (Día/Cama)', 'Hospitalización', 2800.00, 'Incluye monitoreo de enfermería 24 hrs y cama hospitalaria.'),
-('s1111111-0000-0000-0000-000000000004', 'SRV-HOSP-02', 'Hospitalización Suite / Privada (Día)', 'Hospitalización', 4200.00, 'Habitación privada con comodidades para acompañante.'),
-('s1111111-0000-0000-0000-000000000005', 'SRV-CIR-01', 'Cirugía Menor Ambulatoria', 'Cirugía', 7500.00, 'Uso de quirófano menor, anestesia local y recuperación.'),
-('s1111111-0000-0000-0000-000000000006', 'SRV-CIR-02', 'Cirugía Mayor Programada', 'Cirugía', 18500.00, 'Derecho de quirófano general, insumos quirúrgicos y recuperación.'),
-('s1111111-0000-0000-0000-000000000007', 'SRV-URG-01', 'Atención Médica en Urgencias', 'Urgencias', 1200.00, 'Ingreso inmediato, estabilización médica y valoración.')
+('a1111111-0000-0000-0000-000000000001', 'SRV-CON-01', 'Consulta Medicina General', 'Consulta', 500.00, 'Valoración médica clínica general y diagnóstico.'),
+('a1111111-0000-0000-0000-000000000002', 'SRV-CON-02', 'Consulta con Especialista', 'Consulta', 850.00, 'Pediatría, Cirugía, Ortopedia o Medicina Interna.'),
+('a1111111-0000-0000-0000-000000000003', 'SRV-HOSP-01', 'Hospitalización Estándar (Día/Cama)', 'Hospitalización', 2800.00, 'Incluye monitoreo de enfermería 24 hrs y cama hospitalaria.'),
+('a1111111-0000-0000-0000-000000000004', 'SRV-HOSP-02', 'Hospitalización Suite / Privada (Día)', 'Hospitalización', 4200.00, 'Habitación privada con comodidades para acompañante.'),
+('a1111111-0000-0000-0000-000000000005', 'SRV-CIR-01', 'Cirugía Menor Ambulatoria', 'Cirugía', 7500.00, 'Uso de quirófano menor, anestesia local y recuperación.'),
+('a1111111-0000-0000-0000-000000000006', 'SRV-CIR-02', 'Cirugía Mayor Programada', 'Cirugía', 18500.00, 'Derecho de quirófano general, insumos quirúrgicos y recuperación.'),
+('a1111111-0000-0000-0000-000000000007', 'SRV-URG-01', 'Atención Médica en Urgencias', 'Urgencias', 1200.00, 'Ingreso inmediato, estabilización médica y valoración.')
 ON CONFLICT (code) DO NOTHING;
 
 -- DATOS DEMO: PACIENTES
@@ -111,7 +111,7 @@ ON CONFLICT (document_id) DO NOTHING;
 -- DATOS DEMO: ADMISIONES CON TURNO Y TIPO DE INGRESO
 INSERT INTO public.appointments (id, patient_id, service_id, doctor_name, specialty, appointment_date, appointment_time, shift, admission_type, room_bed, cost, payment_status, reason, status, notes)
 VALUES
-('c4d21b51-2022-522b-9cc2-000000000001', 'b3c10a40-1011-411a-8bb1-000000000001', 's1111111-0000-0000-0000-000000000001', 'Dr. Alejandro Morales', 'Medicina General', CURRENT_DATE, '09:00:00', 'matutino', 'consulta_externa', NULL, 500.00, 'pagado', 'Control mensual de presión arterial', 'atendida', 'Cobro registrado en caja recepción.'),
-('c4d21b51-2022-522b-9cc2-000000000002', 'b3c10a40-1011-411a-8bb1-000000000002', 's1111111-0000-0000-0000-000000000006', 'Dr. Gabriel Soto', 'Traumatología y Cirugía', CURRENT_DATE, '11:30:00', 'matutino', 'cirugia_programada', 'Quirófano 2 / Cama 104', 18500.00, 'anticipo', 'Artroscopía de rodilla derecha', 'confirmada', 'Anticipo del 50% cubierto. Paciente en preparación.'),
-('c4d21b51-2022-522b-9cc2-000000000003', 'b3c10a40-1011-411a-8bb1-000000000003', 's1111111-0000-0000-0000-000000000003', 'Dra. Sofía Valenzuela', 'Medicina Interna', CURRENT_DATE, '16:00:00', 'vespertino', 'hospitalizacion', 'Habitación 205', 2800.00, 'pendiente', 'Ingreso por observación de broncoespasmo agudo', 'pendiente', 'Pendiente liquidar depósito de hospitalización.')
+('c4d21b51-2022-522b-9cc2-000000000001', 'b3c10a40-1011-411a-8bb1-000000000001', 'a1111111-0000-0000-0000-000000000001', 'Dr. Alejandro Morales', 'Medicina General', CURRENT_DATE, '09:00:00', 'matutino', 'consulta_externa', NULL, 500.00, 'pagado', 'Control mensual de presión arterial', 'atendida', 'Cobro registrado en caja recepción.'),
+('c4d21b51-2022-522b-9cc2-000000000002', 'b3c10a40-1011-411a-8bb1-000000000002', 'a1111111-0000-0000-0000-000000000006', 'Dr. Gabriel Soto', 'Traumatología y Cirugía', CURRENT_DATE, '11:30:00', 'matutino', 'cirugia_programada', 'Quirófano 2 / Cama 104', 18500.00, 'anticipo', 'Artroscopía de rodilla derecha', 'confirmada', 'Anticipo del 50% cubierto. Paciente en preparación.'),
+('c4d21b51-2022-522b-9cc2-000000000003', 'b3c10a40-1011-411a-8bb1-000000000003', 'a1111111-0000-0000-0000-000000000003', 'Dra. Sofía Valenzuela', 'Medicina Interna', CURRENT_DATE, '16:00:00', 'vespertino', 'hospitalizacion', 'Habitación 205', 2800.00, 'pendiente', 'Ingreso por observación de broncoespasmo agudo', 'pendiente', 'Pendiente liquidar depósito de hospitalización.')
 ON CONFLICT DO NOTHING;

@@ -187,7 +187,7 @@ export const getSupabaseConfig = () => {
   const localUrl = localStorage.getItem('elrosario_supabase_url') || localStorage.getItem('saludnova_supabase_url');
   const localKey = localStorage.getItem('elrosario_supabase_anon_key') || localStorage.getItem('saludnova_supabase_anon_key');
   const envUrl = import.meta.env.VITE_SUPABASE_URL;
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+  const envKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 
   const url = localUrl || envUrl || '';
   const key = localKey || envKey || '';
@@ -216,9 +216,8 @@ export const initSupabaseClient = () => {
   return null;
 };
 
-initSupabaseClient();
-
-export const getClient = () => supabaseClient;
+export const supabase = initSupabaseClient();
+export const getClient = () => supabaseClient || supabase;
 
 export const saveSupabaseConfig = (url, key) => {
   if (url && key) {
