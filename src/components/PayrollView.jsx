@@ -477,7 +477,7 @@ export default function PayrollView({
     e.preventDefault();
     setDoctorError('');
     const name = newName.trim();
-    if (!name) { setDoctorError('Escribe el nombre completo, con Dr. o Dra.'); return; }
+    if (!name) { setDoctorError('Escribe el nombre completo.'); return; }
     if (doctors.some(d => d.full_name.toLowerCase() === name.toLowerCase())) { setDoctorError('Ese médico ya está en el catálogo.'); return; }
     const res = await onCreateDoctor({ full_name: name, specialty: newSpecialty.trim() || 'Médico General' });
     if (res?.success) { setNewName(''); setNewSpecialty(''); }
@@ -695,7 +695,7 @@ export default function PayrollView({
           <form className="panel-bar doctor-form" onSubmit={handleAddDoctor}>
             <div className="form-group grow">
               <label className="form-label" htmlFor="doc-name">Nombre completo</label>
-              <input id="doc-name" className="form-input sm" placeholder="Dra. Ana Lucía Pérez Ortiz" value={newName} onChange={(e) => setNewName(e.target.value)} />
+              <input id="doc-name" className="form-input sm" placeholder="Ana Lucía Pérez Ortiz" value={newName} onChange={(e) => setNewName(e.target.value)} />
             </div>
             <div className="form-group grow">
               <label className="form-label" htmlFor="doc-specialty">Puesto o especialidad</label>

@@ -136,19 +136,12 @@ const daysAgo = (n) => {
   return toDateString(d);
 };
 
-// CATÁLOGO DE MÉDICOS (nombres tomados de medicaelrosario.com)
+// CATÁLOGO DE MÉDICOS (plantilla actual del consultorio)
 const INITIAL_DEMO_DOCTORS = [
-  { id: 'd-1', full_name: 'Dr. Ernesto Javier Palma Ramírez', specialty: 'Cirugía General', is_active: true },
-  { id: 'd-2', full_name: 'Dr. Arturo Ramírez Munguía', specialty: 'Cirugía General', is_active: true },
-  { id: 'd-3', full_name: 'Dr. Alejandro Urban Baeza', specialty: 'Cirugía de Columna y Ortopedia', is_active: true },
-  { id: 'd-4', full_name: 'Dr. César Domingo Iñiguez Anaya', specialty: 'Ortopedia y Traumatología', is_active: true },
-  { id: 'd-5', full_name: 'Dra. María Elena Cernas Romero', specialty: 'Cardiología', is_active: true },
-  { id: 'd-6', full_name: 'Dra. Yadira Verdi Flores', specialty: 'Ginecología', is_active: true },
-  { id: 'd-7', full_name: 'Dr. H. Jorge López Victoria', specialty: 'Medicina Interna', is_active: true },
-  { id: 'd-8', full_name: 'Dr. Alejandro Ayala Berra', specialty: 'Pediatría', is_active: true },
-  { id: 'd-9', full_name: 'Dr. Adrián Díaz Vega', specialty: 'Urología', is_active: true },
-  { id: 'd-10', full_name: 'Dra. Gardenia Melo Lua', specialty: 'Angiología', is_active: true },
-  { id: 'd-11', full_name: 'Dra. Natziely López López', specialty: 'Medicina Familiar y Gerontología', is_active: true }
+  { id: 'd-1', full_name: 'Jonathan Morales Quiroga', specialty: 'Medicina General', is_active: true },
+  { id: 'd-2', full_name: 'Justine Alitzel Zenil Jimenez', specialty: 'Medicina General', is_active: true },
+  { id: 'd-3', full_name: 'Carlos Angel Hernandez Belmont', specialty: 'Medicina General', is_active: true },
+  { id: 'd-4', full_name: 'Sailor Carolina Stephani Guillen Sanchez', specialty: 'Medicina General', is_active: true }
 ];
 
 const demoAppointment = (fields) => ({
