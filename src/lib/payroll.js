@@ -74,6 +74,7 @@ export const SECCIONES = [
 const seccionDeTipo = (tipo) => {
   if (isConsulta(tipo)) return 'consultas';
   if (tipo === 'corta_estancia') return 'corta_estancia';
+  if (tipo === 'ayudantia') return 'cirugias';
   return 'ingresos';
 };
 
@@ -132,6 +133,7 @@ const PLURALES = {
   hospitalizacion: ['ingreso hospitalario', 'ingresos hospitalarios'],
   cirugia_programada: ['cirugía programada', 'cirugías programadas'],
   ingreso_programado: ['ingreso programado', 'ingresos programados'],
+  ayudantia: ['ayudantía', 'ayudantías'],
 };
 export const resumenTipos = (rows, turnos = []) => {
   const parts = TIPOS_PAGO

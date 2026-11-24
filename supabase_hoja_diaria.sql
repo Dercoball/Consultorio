@@ -39,3 +39,16 @@ BEGIN
         CREATE POLICY "Acceso a puestos" ON public.roles_nomina FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
     END IF;
 END $$;
+
+-- Tipo de pago "Ayudantía" (no viene en el tabulador: monto en Nómina > Honorarios)
+ALTER TABLE public.consultas DROP CONSTRAINT IF EXISTS consultas_tipo_check;
+ALTER TABLE public.consultas ADD CONSTRAINT consultas_tipo_check CHECK (tipo IN (
+    'general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia', 'ayudantia'
+));
+INSERT INTO public.honorarios (tipo, monto) VALUES ('ayudantia', 0)
+ON CONFLICT (tipo) DO NOTHING;
+
+-- "SIN FOLIO" se puede repetir; los demás folios siguen siendo únicos
+DROP INDEX IF EXISTS public.uq_consultas_folio;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_consultas_folio ON public.consultas (LOWER(folio))
+    WHERE UPPER(TRIM(folio)) <> 'SIN FOLIO';

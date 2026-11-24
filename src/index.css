@@ -1419,8 +1419,8 @@ kbd {
 .rule-note { color: var(--ocre); font-weight: 600; }
 
 /* Tipos de pago distintos de consulta: texto normal */
-.tipo-hospitalizacion, .tipo-cirugia_programada, .tipo-ingreso_programado, .tipo-corta_estancia { color: var(--ink); }
-.tipo-hospitalizacion svg, .tipo-cirugia_programada svg, .tipo-ingreso_programado svg, .tipo-corta_estancia svg { color: var(--ink-2); }
+.tipo-hospitalizacion, .tipo-cirugia_programada, .tipo-ingreso_programado, .tipo-corta_estancia, .tipo-ayudantia { color: var(--ink); }
+.tipo-hospitalizacion svg, .tipo-cirugia_programada svg, .tipo-ingreso_programado svg, .tipo-corta_estancia svg, .tipo-ayudantia svg { color: var(--ink-2); }
 
 /* Honorarios por concepto */
 .fees-sections {
@@ -1778,3 +1778,8 @@ kbd {
 .btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-sm); gap: 5px; }
 .sheet-add { color: var(--pen); }
 .edit-banner.add-banner strong { color: var(--pen); }
+
+/* Folio: botón "Sin folio" */
+.sin-folio-btn { margin-left: auto; font-size: var(--fs-xs); }
+.sin-folio-btn.on { color: var(--ocre); }
+.form-input.is-sin-folio { color: var(--ink-2); font-weight: 600; letter-spacing: 0.02em; background: var(--sheet-2); }

@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X } from 'lucide-react';
+import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake } from 'lucide-react';
 import {
   createConsulta, updateConsulta, detectTipo, isConsulta, calcularPago, construirConsulta,
   procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
-  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP,
+  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 
@@ -60,6 +60,7 @@ const TIPO_ICONS = {
   hospitalizacion: BedDouble,
   cirugia_programada: Scissors,
   ingreso_programado: CalendarCheck,
+  ayudantia: HeartHandshake,
 };
 
 export function TipoLabel({ tipo }) {
@@ -179,6 +180,17 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     || (isEdit && doctorText === editing.doctor_name ? { full_name: editing.doctor_name } : null);
   const doctorHint = doctorText.trim() && !doctor;
 
+  const sinFolio = esSinFolio(folio);
+  const toggleSinFolio = () => {
+    if (sinFolio) {
+      setFolio('');
+      setTimeout(() => folioRef.current?.focus(), 0);
+    } else {
+      setFolio(SIN_FOLIO);
+      setTimeout(() => fechaRef.current?.focus(), 0); // sigue con la captura
+    }
+  };
+
   const focusFolio = () => {
     folioRef.current?.focus();
     folioRef.current?.select();
@@ -259,15 +271,19 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
 
+    const folioTexto = esSinFolio(datos.folio) ? 'Registro sin folio' : `Folio ${datos.folio}`;
     if (isEdit) {
-      onNotify?.(`Folio ${datos.folio} corregido.`);
+      onNotify?.(`${folioTexto} corregido.`);
       onSaved?.(res.data, true);
       return;
     }
 
-    onNotify?.(`Folio ${datos.folio} guardado, ${money(datos.total)} al médico.`);
-    localStorage.setItem(LAST_FOLIO_KEY, datos.folio);
-    setFolioSugerido(nextFolio(datos.folio));
+    onNotify?.(`${folioTexto} guardado, ${money(datos.total)} al médico.`);
+    // "Sin folio" no cambia el consecutivo sugerido
+    if (!esSinFolio(datos.folio)) {
+      localStorage.setItem(LAST_FOLIO_KEY, datos.folio);
+      setFolioSugerido(nextFolio(datos.folio));
+    }
     // Se conservan fecha y médico para capturar el siguiente más rápido
     setDoctorText(doctor.full_name);
     resetForm();
@@ -295,6 +311,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       else if (alt && key === 's') { e.preventDefault(); toggle(setSutura, !sutura, puntosRef); }
       else if (alt && key === 'p') { e.preventDefault(); procRef.current?.focus(); }
       else if (alt && key === 'h') { e.preventDefault(); toggle(setHosp, !hosp, diasRef); }
+      else if (alt && key === 'f') { e.preventDefault(); toggleSinFolio(); }
       else if (e.key === 'F2') { e.preventDefault(); focusFolio(); }
       else if (e.key === 'Escape' && formRef.current?.contains(document.activeElement) && document.activeElement !== medicoRef.current) {
         // en Médico, Esc solo cierra la lista de sugerencias
@@ -368,9 +385,15 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
       <div className="capture-grid">
         <div className="form-group">
-          <label className="form-label" htmlFor="cap-folio">Folio</label>
-          <input id="cap-folio" ref={folioRef} className="form-input num" value={folio}
-            onChange={(e) => setFolio(e.target.value)}
+          <label className="form-label" htmlFor="cap-folio">
+            Folio
+            <button type="button" className={`link-btn sin-folio-btn ${sinFolio ? 'on' : ''}`} onClick={toggleSinFolio}
+              aria-pressed={sinFolio} aria-keyshortcuts="Alt+F" title="Alt+F">
+              {sinFolio ? 'Poner folio' : 'Sin folio'}
+            </button>
+          </label>
+          <input id="cap-folio" ref={folioRef} className={`form-input num ${sinFolio ? 'is-sin-folio' : ''}`} value={folio}
+            onChange={(e) => setFolio(e.target.value)} readOnly={sinFolio}
             placeholder={folioSugerido ? `${folioSugerido} con Enter` : ''}
             aria-keyshortcuts="F2" autoComplete="off" required />
         </div>
@@ -565,7 +588,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           <li>En sexo: <kbd>M</kbd> masculino, <kbd>F</kbd> femenino</li>
           <li><kbd>{MOD}</kbd>+<kbd>Enter</kbd> guardar</li>
           <li><kbd>Esc</kbd> {isEdit ? 'cancelar' : 'limpiar'}</li>
-          <li><kbd>F2</kbd> folio</li>
+          <li><kbd>F2</kbd> folio, <kbd>Alt</kbd>+<kbd>F</kbd> sin folio</li>
           <li><kbd>Alt</kbd>+<kbd>V</kbd> visita, <kbd>Alt</kbd>+<kbd>T</kbd> tipo, <kbd>Alt</kbd>+<kbd>M</kbd> monto</li>
           <li><kbd>Alt</kbd>+<kbd>C</kbd> programación, <kbd>Alt</kbd>+<kbd>S</kbd> sutura, <kbd>Alt</kbd>+<kbd>H</kbd> hosp. por día, <kbd>Alt</kbd>+<kbd>P</kbd> procedimiento</li>
           <li>En fecha: <kbd>H</kbd> hoy, <kbd>−</kbd> <kbd>+</kbd> día</li>

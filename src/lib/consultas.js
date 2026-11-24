@@ -34,7 +34,7 @@ export const HORARIO_LABELS = {
 };
 
 /** Tipos de pago, en el orden en que aparecen en la captura. */
-export const TIPOS_PAGO = ['general', 'nocturna', 'corta_estancia', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado'];
+export const TIPOS_PAGO = ['general', 'nocturna', 'corta_estancia', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'ayudantia'];
 
 export const TIPO_LABELS = {
   general: 'Consulta general',
@@ -43,6 +43,7 @@ export const TIPO_LABELS = {
   hospitalizacion: 'Ingreso hospitalario',
   cirugia_programada: 'Cirugía programada',
   ingreso_programado: 'Ingreso programado',
+  ayudantia: 'Ayudantía',
 };
 
 /** Texto del servicio como aparece en la nómina de la clínica. */
@@ -53,12 +54,14 @@ export const SERVICIO_NOMINA = {
   hospitalizacion: 'HOSPITALIZACION',
   cirugia_programada: 'CX PROGRAMADA',
   ingreso_programado: 'INGRESO PROGRAMADO',
+  ayudantia: 'AYUDANTIA',
 };
 
 export const TIPO_NOTAS = {
   hospitalizacion: 'Ingreso captado en consulta o por el médico de hospitalización.',
   cirugia_programada: 'Ingreso programado de cirugía.',
   ingreso_programado: 'Ingreso programado (cirugías y rentas).',
+  ayudantia: 'Ayudantía en cirugía. No viene en el tabulador: el monto se ajusta en Nómina > Honorarios.',
 };
 
 export const VISITA_LABELS = { primera_vez: 'Primera vez', subsecuente: 'Subsecuente' };
@@ -169,6 +172,7 @@ export const DEFAULT_FEES = {
   hospitalizacion: 500,
   cirugia_programada: 300,
   ingreso_programado: 300,
+  ayudantia: 0,
   programacion_cirugia: 0,
   punto_sutura: 55,
   dia_hospitalizacion: 150,
@@ -359,7 +363,13 @@ export const fetchConsultas = async (desde, hasta) => {
   return readDemo().filter(c => c.fecha >= desde && c.fecha <= hasta).sort(sortByFechaHora);
 };
 
+/** Folio de los registros que no tienen uno; puede repetirse. */
+export const SIN_FOLIO = 'SIN FOLIO';
+export const esSinFolio = (folio) => String(folio || '').trim().toUpperCase() === SIN_FOLIO;
+
 const folioDuplicado = (folio) => `El folio ${folio} ya está capturado.`;
+const folioRepetido = (rows, folio, id = null) => !esSinFolio(folio)
+  && rows.some(c => c.id !== id && c.folio.toLowerCase() === folio.toLowerCase());
 
 export const createConsulta = async (consulta) => {
   const folio = consulta.folio.trim();
@@ -376,7 +386,7 @@ export const createConsulta = async (consulta) => {
   }
 
   const rows = readDemo();
-  if (rows.some(c => c.folio.toLowerCase() === folio.toLowerCase())) {
+  if (folioRepetido(rows, folio)) {
     return { success: false, error: folioDuplicado(folio) };
   }
   const nueva = { ...consulta, folio, id: newId('c'), created_at: new Date().toISOString() };
@@ -403,7 +413,7 @@ export const updateConsulta = async (id, fields) => {
     }
   }
   const rows = readDemo();
-  if (clean.folio && rows.some(c => c.id !== id && c.folio.toLowerCase() === clean.folio.toLowerCase())) {
+  if (clean.folio && folioRepetido(rows, clean.folio, id)) {
     return { success: false, error: folioDuplicado(clean.folio) };
   }
   const next = rows.map(c => (c.id === id ? { ...c, ...clean } : c));
