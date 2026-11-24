@@ -2,9 +2,8 @@ import React, { useState } from 'react';
 import { X, CheckCircle2, AlertTriangle, RotateCcw } from 'lucide-react';
 import { testSupabaseConnection } from '../lib/supabase';
 
-export default function SupabaseConfigModal({ isOpen, onClose, currentConfig, onSaveConfig }) {
-  if (!isOpen) return null;
-
+// Se monta solo cuando está abierto (App lo condiciona), así cada apertura arranca con estado limpio
+export default function SupabaseConfigModal({ onClose, currentConfig, onSaveConfig }) {
   const [url, setUrl] = useState(currentConfig.url || '');
   const [key, setKey] = useState(currentConfig.key || '');
   const [isTesting, setIsTesting] = useState(false);

@@ -196,12 +196,13 @@ export default function App() {
         )}
       </main>
 
-      <SupabaseConfigModal
-        isOpen={isConfigModalOpen}
-        onClose={() => setIsConfigModalOpen(false)}
-        currentConfig={supabaseConfig}
-        onSaveConfig={handleSaveConfig}
-      />
+      {isConfigModalOpen && (
+        <SupabaseConfigModal
+          onClose={() => setIsConfigModalOpen(false)}
+          currentConfig={supabaseConfig}
+          onSaveConfig={handleSaveConfig}
+        />
+      )}
 
       <div className="toast-container" aria-live="polite">
         {toasts.map(t => (
