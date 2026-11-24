@@ -248,30 +248,35 @@ export const extrasDe = (c) => {
   return parts.join(', ');
 };
 
-const TIPOS_HOSPITALIZADO = ['hospitalizacion', 'ingreso_programado', 'cirugia_programada'];
+const TIPOS_HOSPITALIZADO = ['hospitalizacion', 'ingreso_programado'];
+
+const mayusculas = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+const TIPOS_CIRUGIA = ['cirugia_programada', 'ayudantia'];
 
 /**
- * Observaciones de la hoja diaria, armadas solas a partir del registro:
- * procedimientos realizados (incluida la sutura) y hospitalización.
+ * Observaciones de la hoja diaria, con las palabras del formato de la clínica:
+ * HOSPITALIZACION, CIRUGIA y los procedimientos realizados (incluida la sutura).
+ * Sin nada de eso, quedan en blanco.
  */
 export const observacionesDe = (c) => {
   const parts = [];
-  const procs = procedimientosGuardados(c).map(p => p.nombre);
-  const puntos = Number(c.puntos_sutura) || 0;
-  if (puntos > 0) procs.unshift(`Sutura (${puntos} ${puntos === 1 ? 'punto' : 'puntos'})`);
-  if (procs.length) parts.push(`Procedimiento: ${procs.join(', ')}`);
-  else if (c.procedimiento) parts.push('Se realizó procedimiento');
   const dias = Number(c.dias_hospitalizacion) || 0;
-  if (dias > 0) parts.push(`Hospitalizado ${dias} ${dias === 1 ? 'día' : 'días'}`);
-  else if (TIPOS_HOSPITALIZADO.includes(c.tipo)) parts.push('Hospitalizado');
-  return parts.join('. ');
+  if (dias > 0) parts.push(`HOSPITALIZACION ${dias} ${dias === 1 ? 'DIA' : 'DIAS'}`);
+  else if (TIPOS_HOSPITALIZADO.includes(c.tipo)) parts.push('HOSPITALIZACION');
+  if (TIPOS_CIRUGIA.includes(c.tipo) || c.programacion_cirugia) parts.push('CIRUGIA');
+  const procs = procedimientosGuardados(c).map(p => mayusculas(p.nombre));
+  const puntos = Number(c.puntos_sutura) || 0;
+  if (puntos > 0) procs.unshift(`SUTURA ${puntos} ${puntos === 1 ? 'PUNTO' : 'PUNTOS'}`);
+  if (procs.length) parts.push(...procs);
+  else if (c.procedimiento) parts.push('PROCEDIMIENTO');
+  return parts.join(', ');
 };
 
 /** Un registro queda pendiente mientras el paciente no se ha ido (aún no se sabe si fue corta estancia u hospitalización). */
 export const esPendiente = (c) => c?.estado === 'pendiente';
 
 /** Arma los campos a guardar de una consulta a partir del formulario. */
-export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, diagnostico = '', doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
+export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, edad = '', diagnostico = '', doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
   const p = calcularPago({ tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp });
   return {
     folio: String(folio).trim(),
@@ -279,6 +284,7 @@ export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, d
     hora,
     paciente: String(paciente).trim(),
     sexo: sexo === 'M' || sexo === 'F' ? sexo : null,
+    edad: String(edad || '').trim().toUpperCase(),
     diagnostico: String(diagnostico || '').trim(),
     doctor_name,
     visita,
@@ -365,6 +371,33 @@ export const fetchConsultas = async (desde, hasta) => {
     return [];
   }
   return readDemo().filter(c => c.fecha >= desde && c.fecha <= hasta).sort(sortByFechaHora);
+};
+
+/** Diagnósticos ya capturados (los más usados primero), para sugerirlos al escribir. */
+export const fetchDiagnosticos = async () => {
+  let lista = [];
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('consultas')
+        .select('diagnostico')
+        .neq('diagnostico', '')
+        .order('created_at', { ascending: false })
+        .limit(1000);
+      if (!error && data) lista = data.map(r => r.diagnostico);
+    } catch (e) {
+      console.warn('No se pudieron leer los diagnósticos:', e);
+    }
+  } else {
+    lista = readDemo().map(c => c.diagnostico).filter(Boolean);
+  }
+  const conteo = new Map();
+  for (const d of lista) {
+    const k = String(d).trim().toUpperCase();
+    if (k) conteo.set(k, (conteo.get(k) || 0) + 1);
+  }
+  return [...conteo.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([k]) => k).slice(0, 300);
 };
 
 /** Todos los registros pendientes, de cualquier fecha (los más antiguos primero). */

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass } from 'lucide-react';
 import {
-  createConsulta, updateConsulta, detectTipo, isConsulta, calcularPago, construirConsulta,
+  createConsulta, updateConsulta, fetchDiagnosticos, detectTipo, isConsulta, calcularPago, construirConsulta,
   procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente,
 } from '../lib/consultas';
@@ -79,7 +79,7 @@ const validAmount = (v) => v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 
 const initialState = (c, today, preset = null) => {
   if (!c) {
     return {
-      folio: '', fecha: today, paciente: '', sexo: null, diagnostico: '', doctorText: '', visita: 'primera_vez',
+      folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
       tipoPago: null, montoManual: null, programacion: false, sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1,
       ...(preset || {}),
@@ -92,6 +92,7 @@ const initialState = (c, today, preset = null) => {
     fecha: c.fecha || today,
     paciente: c.paciente || '',
     sexo: c.sexo || null,
+    edad: c.edad || '',
     diagnostico: c.diagnostico || '',
     doctorText: c.doctor_name || '',
     visita: c.visita || 'primera_vez',
@@ -120,7 +121,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [fecha, setFecha] = useState(init.fecha);
   const [paciente, setPaciente] = useState(init.paciente);
   const [sexo, setSexo] = useState(init.sexo);
+  const [edad, setEdad] = useState(init.edad);
   const [diagnostico, setDiagnostico] = useState(init.diagnostico);
+  const [diagnosticosPrevios, setDiagnosticosPrevios] = useState([]);
   const [doctorText, setDoctorText] = useState(init.doctorText);
   const [visita, setVisita] = useState(init.visita);
   const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
@@ -144,12 +147,20 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const pacienteRef = useRef(null);
   const medicoRef = useRef(null);
   const sexoRef = useRef(null);
+  const edadRef = useRef(null);
   const diagnosticoRef = useRef(null);
   const tipoRef = useRef(null);
   const montoRef = useRef(null);
   const puntosRef = useRef(null);
   const procRef = useRef(null);
   const diasRef = useRef(null);
+
+  // Diagnósticos ya usados, para sugerirlos al escribir
+  useEffect(() => {
+    let activo = true;
+    fetchDiagnosticos().then(lista => { if (activo) setDiagnosticosPrevios(lista); });
+    return () => { activo = false; };
+  }, []);
 
   // En captura nueva la hora es la del reloj; al editar se conserva la original
   useEffect(() => {
@@ -210,6 +221,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setFolio('');
     setPaciente('');
     setSexo(null);
+    setEdad('');
     setDiagnostico('');
     setVisita('primera_vez');
     setTipoPago(null);
@@ -266,6 +278,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       hora: horaRegistro,
       paciente,
       sexo,
+      edad,
       diagnostico,
       doctor_name: doctor.full_name,
       visita,
@@ -284,6 +297,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
 
+    if (datos.diagnostico && !diagnosticosPrevios.includes(datos.diagnostico)) {
+      setDiagnosticosPrevios(lista => [datos.diagnostico, ...lista]);
+    }
     const folioTexto = esSinFolio(datos.folio) ? 'Registro sin folio' : `Folio ${datos.folio}`;
     if (isEdit) {
       onNotify?.(estado === 'pendiente'
@@ -349,7 +365,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   };
 
   // Enter avanza por folio, fecha, paciente, médico, sexo y diagnóstico; en diagnóstico y los demás campos guarda
-  const order = [folioRef, fechaRef, pacienteRef, medicoRef, sexoRef, diagnosticoRef];
+  const order = [folioRef, fechaRef, pacienteRef, medicoRef, sexoRef, edadRef, diagnosticoRef];
   const handleFormKeyDown = (e) => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
@@ -448,24 +464,41 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           </datalist>
         </div>
 
-        <fieldset className="capture-sexo is-required" ref={sexoRef} onKeyDown={handleSexoKeyDown}>
-          <legend className="form-label">Sexo</legend>
-          <div className="sexo-row">
-            {Object.entries(SEXO_LABELS).map(([v, label]) => (
-              <label key={v} className={`sexo-option ${sexo === v ? 'checked' : ''}`} title={`${label} (tecla ${v})`}>
-                <input type="radio" name={`cap-sexo-${editing?.id || 'nueva'}`} value={v} checked={sexo === v}
-                  onChange={() => setSexo(v)} aria-label={label} />
-                <span className="sexo-check" aria-hidden="true" />
-                {label}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        {/* Datos clínicos del paciente: sexo, edad y diagnóstico en su propia franja */}
+        <div className="capture-clinico">
+          <fieldset className="capture-sexo is-required" ref={sexoRef} onKeyDown={handleSexoKeyDown}>
+            <legend className="form-label">Sexo</legend>
+            <div className="sexo-row">
+              {Object.entries(SEXO_LABELS).map(([v, label]) => (
+                <label key={v} className={`sexo-option ${sexo === v ? 'checked' : ''}`} title={`${label} (tecla ${v})`}>
+                  <input type="radio" name={`cap-sexo-${editing?.id || 'nueva'}`} value={v} checked={sexo === v}
+                    onChange={() => setSexo(v)} aria-label={label} />
+                  <span className="sexo-check" aria-hidden="true" />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
 
-        <div className="form-group capture-diagnostico">
-          <label className="form-label" htmlFor="cap-diagnostico">Diagnóstico</label>
-          <input id="cap-diagnostico" ref={diagnosticoRef} className="form-input" value={diagnostico}
-            onChange={(e) => setDiagnostico(e.target.value)} autoComplete="off" />
+          <div className="form-group capture-edad">
+            <label className="form-label" htmlFor="cap-edad">Edad</label>
+            <input id="cap-edad" ref={edadRef} className="form-input num" value={edad} maxLength={8}
+              onChange={(e) => setEdad(e.target.value.toUpperCase())} autoComplete="off"
+              placeholder="Años" title="En años; para bebés, meses con M (por ejemplo 3M)" />
+          </div>
+
+          <div className="form-group capture-diagnostico">
+            <label className="form-label" htmlFor="cap-diagnostico">
+              Diagnóstico
+              <span className="auto-note">varios, separados con +</span>
+            </label>
+            <input id="cap-diagnostico" ref={diagnosticoRef} className="form-input diagnostico-input" value={diagnostico}
+              onChange={(e) => setDiagnostico(e.target.value.toUpperCase())} autoComplete="off"
+              list="cap-diagnosticos" placeholder="Ej. FARINGOAMIGDALITIS" />
+            <datalist id="cap-diagnosticos">
+              {diagnosticosPrevios.map(d => <option key={d} value={d} />)}
+            </datalist>
+          </div>
         </div>
 
         <fieldset className="capture-visita is-required">

@@ -1,22 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Printer, Eye, Pencil, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Printer, Eye, Pencil, Trash2, X, Download } from 'lucide-react';
 import { fetchConsultas, deleteConsulta, observacionesDe, esSinFolio, VISITA_LABELS } from '../lib/consultas';
-import { toISODate, addDays, longDate, mondayOf, weekRange, weekLabel } from '../lib/payroll';
+import { toISODate, addDays, mondayOf, weekRange, weekLabel, ddmmyy } from '../lib/payroll';
+import { downloadHojaExcel, ordenarHoja, SEXO_HOJA } from '../lib/hoja';
 import ConsultaForm from './ConsultaForm';
-
-/** Cuadritos M / F con el sexo del paciente marcado. */
-function SexoCuadro({ sexo }) {
-  return (
-    <span className="sexo-cuadro" aria-label={sexo === 'M' ? 'Masculino' : sexo === 'F' ? 'Femenino' : 'Sin dato'}>
-      {['M', 'F'].map(s => (
-        <span key={s} className={`sexo-box ${sexo === s ? 'on' : ''}`} aria-hidden="true">
-          <span className="sexo-mark">{sexo === s ? '✕' : ''}</span>
-          {s}
-        </span>
-      ))}
-    </span>
-  );
-}
 
 const conteo = (rows) => {
   const m = rows.filter(c => c.sexo === 'M').length;
@@ -24,60 +11,60 @@ const conteo = (rows) => {
   return `${rows.length} ${rows.length === 1 ? 'paciente' : 'pacientes'}, ${m} M, ${f} F`;
 };
 
-/** Tabla de la hoja: solo los días que tienen registros, cada uno con su encabezado. */
-function HojaTabla({ rows, medico, today, onEdit, onDelete }) {
-  const dias = [...new Set(rows.map(c => c.fecha))].sort();
-  const cols = (medico ? 6 : 7) + (onEdit ? 1 : 0);
+/**
+ * Tabla con el formato de la clínica: FECHA, FOLIO, PACIENTE, EDAD, SEXO,
+ * DIAGNOSTICOS, PRIMERA VEZ, SUBSECUENTE y OBSERVACIONES. Solo aparecen los
+ * días con registros; el primer renglón de cada día lleva una línea más marcada.
+ */
+function HojaTabla({ rows, medico, onEdit, onDelete }) {
+  const lista = ordenarHoja(rows);
   return (
     <div className="table-scroll">
       <table className="data-table stack hoja-table">
         <thead>
           <tr>
+            <th>Fecha</th>
             <th>Folio</th>
-            <th>Nombre del paciente</th>
-            <th>Sexo</th>
-            <th>Visita</th>
-            <th>Diagnóstico</th>
+            <th>Paciente</th>
+            <th className="center">Edad</th>
+            <th className="center">Sexo</th>
+            <th>Diagnósticos</th>
             {!medico && <th>Médico</th>}
+            <th className="center">Primera vez</th>
+            <th className="center">Subsecuente</th>
             <th>Observaciones</th>
             {onEdit && <th className="no-print"><span className="sr-only">Acciones</span></th>}
           </tr>
         </thead>
-        {dias.map(dia => {
-          const delDia = rows.filter(c => c.fecha === dia);
-          return (
-            <tbody key={dia} className="hoja-dia">
-              <tr className="hoja-dia-head">
-                <th colSpan={cols} scope="colgroup">
-                  <span>{dia === today ? 'Hoy, ' : ''}{longDate(dia)}</span>
-                  <span className="muted">{conteo(delDia)}</span>
-                </th>
+        <tbody>
+          {lista.map((c, i) => {
+            const obs = observacionesDe(c);
+            const nuevoDia = i === 0 || lista[i - 1].fecha !== c.fecha;
+            return (
+              <tr key={c.id} className={`row ${nuevoDia ? 'nuevo-dia' : ''}`}>
+                <td className="shrink num strong st-aside hoja-fecha-cell">{ddmmyy(c.fecha)}</td>
+                <td className={`shrink num strong st-lead ${esSinFolio(c.folio) ? 'sin-folio' : ''}`}>{c.folio}</td>
+                <td className="st-main cell-main hoja-mayus">{c.paciente}</td>
+                <td className="shrink num center st-a" data-label="Edad">{c.edad || <span className="muted">—</span>}</td>
+                <td className="shrink center st-b" data-label="Sexo">{SEXO_HOJA[c.sexo] || <span className="muted">—</span>}</td>
+                <td className="hoja-dx hoja-mayus" data-label="Diagnósticos">{c.diagnostico || <span className="muted no-print">Sin diagnóstico</span>}</td>
+                {!medico && <td className="hoja-mayus" data-label="Médico">{c.doctor_name}</td>}
+                <td className="shrink center hoja-x" data-label="Primera vez">{c.visita === 'primera_vez' ? 'X' : ''}</td>
+                <td className="shrink center hoja-x" data-label="Subsecuente">{c.visita === 'subsecuente' ? 'X' : ''}</td>
+                <td className="hoja-visita-movil" data-label="Visita">{VISITA_LABELS[c.visita] || ''}</td>
+                <td className="hoja-obs" data-label={obs ? 'Observaciones' : undefined}>{obs}</td>
+                {onEdit && (
+                  <td className="shrink right st-end no-print">
+                    <div className="cell-actions">
+                      <button className="btn-icon" onClick={() => onEdit(c)} aria-label={`Editar folio ${c.folio}`} title="Editar"><Pencil size={15} /></button>
+                      <button className="btn-icon danger" onClick={() => onDelete(c)} aria-label={`Eliminar folio ${c.folio}`} title="Eliminar"><Trash2 size={15} /></button>
+                    </div>
+                  </td>
+                )}
               </tr>
-              {delDia.map(c => {
-                const obs = observacionesDe(c);
-                return (
-                  <tr key={c.id} className="row">
-                    <td className={`shrink num strong st-lead ${esSinFolio(c.folio) ? 'sin-folio' : ''}`}>{c.folio}</td>
-                    <td className="st-main cell-main">{c.paciente}</td>
-                    <td className="shrink st-a" data-label="Sexo"><SexoCuadro sexo={c.sexo} /></td>
-                    <td className="shrink st-b" data-label="Visita">{VISITA_LABELS[c.visita] || ''}</td>
-                    <td className="hoja-dx" data-label="Diagnóstico">{c.diagnostico || <span className="muted no-print">Sin diagnóstico</span>}</td>
-                    {!medico && <td data-label="Médico">{c.doctor_name}</td>}
-                    <td className="hoja-obs" data-label={obs ? 'Observaciones' : undefined}>{obs}</td>
-                    {onEdit && (
-                      <td className="shrink right st-end no-print">
-                        <div className="cell-actions">
-                          <button className="btn-icon" onClick={() => onEdit(c)} aria-label={`Editar folio ${c.folio}`} title="Editar"><Pencil size={15} /></button>
-                          <button className="btn-icon danger" onClick={() => onDelete(c)} aria-label={`Eliminar folio ${c.folio}`} title="Eliminar"><Trash2 size={15} /></button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                );
-              })}
-            </tbody>
-          );
-        })}
+            );
+          })}
+        </tbody>
       </table>
     </div>
   );
@@ -97,6 +84,7 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
   const [consultas, setConsultas] = useState([]);
   const [preview, setPreview] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [descargando, setDescargando] = useState(false);
 
   const load = useCallback(async () => {
     const { start, end } = weekRange(monday);
@@ -126,6 +114,18 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
     else onNotify?.(res.error || 'No se pudo eliminar.', 'error');
   };
 
+  const descargar = async () => {
+    setDescargando(true);
+    try {
+      await downloadHojaExcel(rows, monday, medico);
+    } catch (e) {
+      console.error(e);
+      onNotify?.('No se pudo generar el Excel.', 'error');
+    } finally {
+      setDescargando(false);
+    }
+  };
+
   const imprimir = () => {
     document.body.classList.toggle('print-hoja-preview', preview);
     window.print();
@@ -137,7 +137,7 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">Hoja diaria</h1>
-          <p className="page-summary">Pacientes de la semana, solo los días con registros. Las observaciones se llenan solas con los procedimientos y hospitalizaciones.</p>
+          <p className="page-summary">Consulta externa de la semana con el formato de la clínica, solo los días con folios. Las observaciones se llenan solas con hospitalización, cirugía y procedimientos.</p>
         </div>
         <div className="page-actions no-print">
           <button type="button" className="btn" onClick={() => setPreview(true)} disabled={rows.length === 0}>
@@ -147,6 +147,10 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
           <button type="button" className="btn" onClick={imprimir} disabled={rows.length === 0}>
             <Printer size={14} />
             Imprimir
+          </button>
+          <button type="button" className="btn" onClick={descargar} disabled={rows.length === 0 || descargando}>
+            <Download size={14} />
+            {descargando ? 'Generando…' : 'Descargar Excel'}
           </button>
         </div>
       </div>
@@ -178,10 +182,10 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
         {rows.length === 0 ? (
           <div className="empty">
             <strong>{medico ? `Sin folios de ${medico} esta semana` : 'Sin registros esta semana'}</strong>
-            Los registros de Captura aparecen aquí, agrupados por día.
+            Los registros de Captura aparecen aquí, ordenados por fecha.
           </div>
         ) : (
-          <HojaTabla rows={rows} medico={medico} today={today} onEdit={setEditing} onDelete={handleDelete} />
+          <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={handleDelete} />
         )}
       </section>
 
@@ -200,22 +204,26 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
               <div className="sheet">
                 <div className="sheet-head">
                   <div className="sheet-title">
-                    <strong>Clínica Médica El Rosario</strong>
-                    <span>Hoja diaria</span>
+                    <strong>Hoja diaria de consulta externa</strong>
+                    <span>Médico: {medico || 'Todos los médicos'}</span>
                   </div>
                   <dl className="sheet-meta">
                     <div><dt>Semana</dt><dd>{weekLabel(monday)}</dd></div>
-                    <div><dt>Médico</dt><dd className="strong">{medico || 'Todos los médicos'}</dd></div>
+                    <div><dt>Clínica</dt><dd>Clínica Médica El Rosario</dd></div>
                     <div><dt>Pacientes</dt><dd>{conteo(rows)}</dd></div>
                   </dl>
                 </div>
                 {rows.length === 0
                   ? <p className="muted">Sin registros.</p>
-                  : <HojaTabla rows={rows} medico={medico} today={today} onEdit={setEditing} onDelete={handleDelete} />}
+                  : <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={handleDelete} />}
               </div>
             </div>
             <div className="modal-footer no-print">
               <button className="btn" onClick={() => setPreview(false)}>Cerrar</button>
+              <button className="btn" onClick={descargar} disabled={rows.length === 0 || descargando}>
+                <Download size={15} />
+                {descargando ? 'Generando…' : 'Descargar Excel'}
+              </button>
               <button className="btn btn-primary" onClick={imprimir} disabled={rows.length === 0}>
                 <Printer size={15} />
                 Imprimir

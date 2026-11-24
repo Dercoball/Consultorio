@@ -60,3 +60,7 @@ ALTER TABLE public.consultas
 ALTER TABLE public.consultas DROP CONSTRAINT IF EXISTS consultas_estado_check;
 ALTER TABLE public.consultas ADD CONSTRAINT consultas_estado_check CHECK (estado IN ('pendiente', 'terminado'));
 CREATE INDEX IF NOT EXISTS idx_consultas_pendientes ON public.consultas (fecha) WHERE estado = 'pendiente';
+
+-- Edad del paciente para la hoja diaria (en años, o meses con M: "3M")
+ALTER TABLE public.consultas
+    ADD COLUMN IF NOT EXISTS edad TEXT NOT NULL DEFAULT '';

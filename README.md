@@ -48,7 +48,7 @@ Corran en este orden en el SQL Editor, después de `supabase_nomina.sql`:
 
 3. `supabase_tabulador.sql`: precios del tabulador "Honorarios médico general 2026 (50 %)", lista de procedimientos, hospitalización por día y la tabla `turnos`.
 4. `supabase_ajustes.sql`: ajustes al total de la nómina (cuando se edita el TOTAL de un médico en la vista previa).
-5. `supabase_hoja_diaria.sql`: sexo y diagnóstico del paciente (Hoja diaria), tipo de guardia de los turnos, puesto del médico por semana (tabla `roles_nomina`), tipo de pago "Ayudantía", registros "SIN FOLIO" (se pueden repetir) y estado pendiente/terminado de cada registro.
+5. `supabase_hoja_diaria.sql`: sexo, edad y diagnóstico del paciente (Hoja diaria), tipo de guardia de los turnos, puesto del médico por semana (tabla `roles_nomina`), tipo de pago "Ayudantía", registros "SIN FOLIO" (se pueden repetir) y estado pendiente/terminado de cada registro.
 6. `supabase_seguridad.sql`: quita el acceso anónimo y deja solo al personal con sesión iniciada. **Antes de aplicarla**, crea las cuentas del personal en Supabase > Authentication > Users.
 
 También se pueden aplicar desde la terminal con `node scripts/setup_db.mjs <archivos.sql>`, llenando antes las variables `SUPABASE_DB_*` en `.env` (ver `.env.example`).
