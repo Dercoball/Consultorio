@@ -136,6 +136,11 @@ const daysAgo = (n) => {
   return toDateString(d);
 };
 
+// Cambiar la versión cada vez que se actualice la plantilla de médicos,
+// para que los navegadores con un catálogo guardado tomen el nuevo.
+const DEMO_DOCTORS_VERSION_KEY = 'elrosario_demo_doctors_version';
+const DEMO_DOCTORS_VERSION = '2026-11-23';
+
 // CATÁLOGO DE MÉDICOS (plantilla actual del consultorio)
 const INITIAL_DEMO_DOCTORS = [
   { id: 'd-1', full_name: 'Jonathan Morales Quiroga', specialty: 'Medicina General', is_active: true },
@@ -315,6 +320,20 @@ const getLocalDemoData = () => {
   if (!doctors) {
     localStorage.setItem('elrosario_demo_doctors', JSON.stringify(INITIAL_DEMO_DOCTORS));
     doctors = JSON.stringify(INITIAL_DEMO_DOCTORS);
+    localStorage.setItem(DEMO_DOCTORS_VERSION_KEY, DEMO_DOCTORS_VERSION);
+  } else if (localStorage.getItem(DEMO_DOCTORS_VERSION_KEY) !== DEMO_DOCTORS_VERSION) {
+    // Catálogo guardado de una versión anterior: dejar activos solo los de la
+    // plantilla actual. Los demás se desactivan (no se borran) para conservar historial.
+    const activos = new Set(INITIAL_DEMO_DOCTORS.map(d => d.full_name.toLowerCase()));
+    const guardados = JSON.parse(doctors).map(d => ({ ...d, is_active: activos.has(d.full_name.toLowerCase()) }));
+    for (const d of INITIAL_DEMO_DOCTORS) {
+      if (!guardados.some(g => g.full_name.toLowerCase() === d.full_name.toLowerCase())) {
+        guardados.push({ ...d, id: `d-${Date.now()}-${Math.random().toString(36).slice(2)}` });
+      }
+    }
+    doctors = JSON.stringify(guardados);
+    localStorage.setItem('elrosario_demo_doctors', doctors);
+    localStorage.setItem(DEMO_DOCTORS_VERSION_KEY, DEMO_DOCTORS_VERSION);
   }
 
   // Datos demo creados antes de la nómina: completar honorarios faltantes
