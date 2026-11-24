@@ -1,14 +1,7 @@
 import React, { useState } from 'react';
-import { 
-  Stethoscope, 
-  Lock, 
-  Mail, 
-  ArrowRight, 
-  UserCheck, 
-  ShieldCheck,
-  Sparkles
-} from 'lucide-react';
+import { Lock, Mail, AlertCircle } from 'lucide-react';
 import { getClient } from '../lib/supabase';
+import logo from '../assets/logo-el-rosario.png';
 
 export default function LoginView({ onLoginSuccess }) {
   const [email, setEmail] = useState('');
@@ -73,106 +66,33 @@ export default function LoginView({ onLoginSuccess }) {
   };
 
   return (
-    <div style={{ 
-      minHeight: '100vh', 
-      display: 'flex', 
-      alignItems: 'center', 
-      justifyContent: 'center', 
-      padding: '24px',
-      position: 'relative'
-    }}>
-      <div style={{ 
-        width: '100%', 
-        maxWidth: '460px', 
-        background: 'var(--bg-surface)', 
-        border: '1px solid var(--border-subtle)', 
-        borderRadius: 'var(--radius-lg)', 
-        padding: '36px 32px',
-        boxShadow: 'var(--shadow-lg), var(--shadow-glow)',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '24px'
-      }}>
-        {/* Encabezado del Consultorio */}
-        <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
-          <div className="brand-icon-box" style={{ width: '56px', height: '56px', borderRadius: 'var(--radius-md)' }}>
-            <Stethoscope size={30} strokeWidth={2.4} />
-          </div>
-          <div>
-            <h2 style={{ fontSize: '1.5rem', fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
-              Clínica Médica El Rosario
-            </h2>
-            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)' }}>
-              Acceso Exclusivo al Sistema Interno
-            </p>
-          </div>
+    <div className="login">
+      <main className="login-panel">
+        <div className="login-brand">
+          <h1 className="logo-plate">
+            <img src={logo} alt="Clínica Médica El Rosario" />
+          </h1>
+          <p>Panel interno. Entra con tu correo de la clínica.</p>
         </div>
 
-        {/* Acceso Rápido Demo (1-Click) */}
-        <div style={{ 
-          background: 'var(--bg-card)', 
-          border: '1px dashed var(--border-subtle)', 
-          borderRadius: 'var(--radius-sm)', 
-          padding: '16px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: 'var(--teal-400)', fontWeight: 700 }}>
-            <Sparkles size={14} />
-            <span>Acceso Rápido para Pruebas (Demo)</span>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <button 
-              type="button" 
-              className="btn-secondary" 
-              style={{ fontSize: '0.78rem', padding: '10px 8px', justifyContent: 'center', textAlign: 'center' }}
-              onClick={() => handleQuickLogin('medico')}
-            >
-              Dr. Morales (Médico)
-            </button>
-            <button 
-              type="button" 
-              className="btn-secondary" 
-              style={{ fontSize: '0.78rem', padding: '10px 8px', justifyContent: 'center', textAlign: 'center' }}
-              onClick={() => handleQuickLogin('recepcion')}
-            >
-              Recepción / Asistente
-            </button>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ height: '1px', background: 'var(--border-subtle)', flex: 1 }}></div>
-          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>O con credenciales</span>
-          <div style={{ height: '1px', background: 'var(--border-subtle)', flex: 1 }}></div>
-        </div>
-
-        {/* Formulario Estándar */}
-        <form onSubmit={handleSupabaseLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form className="login-form" onSubmit={handleSupabaseLogin}>
           {error && (
-            <div style={{ 
-              background: 'rgba(239, 68, 68, 0.15)', 
-              border: '1px solid rgba(239, 68, 68, 0.3)', 
-              color: '#f87171', 
-              padding: '10px 14px', 
-              borderRadius: 'var(--radius-sm)', 
-              fontSize: '0.82rem' 
-            }}>
-              {error}
+            <div className="alert alert-danger" role="alert">
+              <AlertCircle size={16} />
+              <span>{error}</span>
             </div>
           )}
 
           <div className="form-group">
-            <label className="form-label">Correo Institucional</label>
-            <div style={{ position: 'relative' }}>
-              <Mail size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input 
-                type="email" 
-                className="form-input" 
-                style={{ paddingLeft: '38px', width: '100%' }}
-                placeholder="medico@consultorio.com"
+            <label className="form-label" htmlFor="login-email">Correo</label>
+            <div className="input-icon">
+              <Mail size={15} />
+              <input
+                id="login-email"
+                type="email"
+                className="form-input"
+                placeholder="nombre@clinicaelrosario.com"
+                autoComplete="username"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -180,35 +100,39 @@ export default function LoginView({ onLoginSuccess }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Contraseña</label>
-            <div style={{ position: 'relative' }}>
-              <Lock size={16} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-              <input 
-                type="password" 
-                className="form-input" 
-                style={{ paddingLeft: '38px', width: '100%' }}
-                placeholder="••••••••"
+            <label className="form-label" htmlFor="login-password">Contraseña</label>
+            <div className="input-icon">
+              <Lock size={15} />
+              <input
+                id="login-password"
+                type="password"
+                className="form-input"
+                autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
           </div>
 
-          <button 
-            type="submit" 
-            className="btn-primary" 
-            style={{ width: '100%', justifyContent: 'center', height: '44px', marginTop: '6px' }}
-            disabled={loading}
-          >
-            <ShieldCheck size={18} />
-            {loading ? 'Verificando...' : 'Iniciar Sesión'}
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={loading}>
+            {loading ? 'Entrando…' : 'Entrar'}
           </button>
         </form>
 
-        <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)', textAlign: 'center', lineHeight: 1.5 }}>
-          Uso protegido bajo políticas de confidencialidad médica y Supabase Row Level Security.
+        <div className="login-demo">
+          <span>Probar sin cuenta:</span>
+          <button type="button" className="link-btn" onClick={() => handleQuickLogin('medico')}>
+            entrar como médico
+          </button>
+          <button type="button" className="link-btn" onClick={() => handleQuickLogin('recepcion')}>
+            entrar como recepción
+          </button>
         </div>
-      </div>
+      </main>
+
+      <p className="login-contact">
+        ¿Problemas para entrar? Conmutador <strong className="num">(55) 1209-5963</strong>
+      </p>
     </div>
   );
 }

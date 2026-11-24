@@ -1,15 +1,5 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  UserPlus, 
-  Save, 
-  AlertCircle, 
-  Droplet, 
-  AlertTriangle, 
-  Phone, 
-  Mail, 
-  FileText 
-} from 'lucide-react';
+import { X, AlertCircle } from 'lucide-react';
 
 export default function NewPatientModal({ isOpen, onClose, onSavePatient }) {
   if (!isOpen) return null;
@@ -66,51 +56,40 @@ export default function NewPatientModal({ isOpen, onClose, onSavePatient }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '640px' }}>
+      <div
+        className="modal wide"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="np-modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <div className="brand-icon-box" style={{ width: '36px', height: '36px' }}>
-              <UserPlus size={20} />
-            </div>
-            <div>
-              <h3 className="modal-title">Registrar Nuevo Paciente</h3>
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                Crea un nuevo expediente clínico para el consultorio
-              </p>
-            </div>
+          <div>
+            <h2 className="modal-title" id="np-modal-title">Registrar paciente</h2>
+            <p className="modal-sub">Abre un expediente nuevo</p>
           </div>
-          <button className="modal-close" onClick={onClose}>
-            <X size={20} />
+          <button className="btn-icon" onClick={onClose} aria-label="Cerrar">
+            <X size={18} />
           </button>
         </div>
 
         <form onSubmit={handleSubmit}>
           <div className="modal-body">
             {error && (
-              <div style={{ 
-                background: 'rgba(239, 68, 68, 0.15)', 
-                border: '1px solid rgba(239, 68, 68, 0.3)', 
-                color: '#f87171', 
-                padding: '10px 14px', 
-                borderRadius: 'var(--radius-sm)',
-                fontSize: '0.84rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px'
-              }}>
+              <div className="alert alert-danger" role="alert">
                 <AlertCircle size={16} />
                 <span>{error}</span>
               </div>
             )}
 
-            {/* Nombre y Documento */}
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Nombre Completo *</label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  placeholder="Ej. Ana Lucía Mendoza Ortiz"
+                <label className="form-label" htmlFor="np-name">Nombre completo</label>
+                <input
+                  id="np-name"
+                  type="text"
+                  className="form-input"
+                  placeholder="Ana Lucía Mendoza Ortiz"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   required
@@ -118,11 +97,12 @@ export default function NewPatientModal({ isOpen, onClose, onSavePatient }) {
               </div>
 
               <div className="form-group">
-                <label className="form-label">Cédula / Documento ID *</label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  placeholder="Ej. ID-4091823"
+                <label className="form-label" htmlFor="np-doc">Cédula o identificación</label>
+                <input
+                  id="np-doc"
+                  type="text"
+                  className="form-input num"
+                  placeholder="CURP o INE"
                   value={documentId}
                   onChange={(e) => setDocumentId(e.target.value)}
                   required
@@ -130,46 +110,22 @@ export default function NewPatientModal({ isOpen, onClose, onSavePatient }) {
               </div>
             </div>
 
-            {/* Contacto */}
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label">Teléfono / WhatsApp</label>
-                <input 
-                  type="tel" 
-                  className="form-input" 
-                  placeholder="+52 55 1234 5678"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Correo Electrónico</label>
-                <input 
-                  type="email" 
-                  className="form-input" 
-                  placeholder="paciente@correo.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {/* Datos Clínicos y Demográficos */}
-            <div className="form-row">
-              <div className="form-group">
-                <label className="form-label">Fecha de Nacimiento</label>
-                <input 
-                  type="date" 
-                  className="form-input" 
+                <label className="form-label" htmlFor="np-birth">Fecha de nacimiento</label>
+                <input
+                  id="np-birth"
+                  type="date"
+                  className="form-input num"
                   value={birthDate}
                   onChange={(e) => setBirthDate(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label className="form-label">Género</label>
-                <select 
+                <label className="form-label" htmlFor="np-gender">Sexo</label>
+                <select
+                  id="np-gender"
                   className="form-select"
                   value={gender}
                   onChange={(e) => setGender(e.target.value)}
@@ -183,65 +139,91 @@ export default function NewPatientModal({ isOpen, onClose, onSavePatient }) {
 
             <div className="form-row">
               <div className="form-group">
-                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <Droplet size={14} color="#f87171" /> Grupo Sanguíneo
-                </label>
-                <select 
-                  className="form-select"
-                  value={bloodType}
-                  onChange={(e) => setBloodType(e.target.value)}
-                >
-                  {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map(bt => (
-                    <option key={bt} value={bt}>{bt}</option>
-                  ))}
-                </select>
+                <label className="form-label" htmlFor="np-phone">Teléfono</label>
+                <input
+                  id="np-phone"
+                  type="tel"
+                  className="form-input num"
+                  placeholder="55 1234 5678"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                />
               </div>
 
               <div className="form-group">
-                <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                  <AlertTriangle size={14} color="#fbbf24" /> Alergias Conocidas
-                </label>
-                <input 
-                  type="text" 
-                  className="form-input" 
-                  placeholder="Ej. Penicilina, AINEs, Polen (o dejar vacío)"
-                  value={allergies}
-                  onChange={(e) => setAllergies(e.target.value)}
+                <label className="form-label" htmlFor="np-email">Correo</label>
+                <input
+                  id="np-email"
+                  type="email"
+                  className="form-input"
+                  placeholder="paciente@correo.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                 />
               </div>
             </div>
 
-            {/* Historial y Contacto de emergencia */}
-            <div className="form-group">
-              <label className="form-label">Antecedentes Médicos / Enfermedades Crónicas</label>
-              <textarea 
-                className="form-textarea" 
-                rows={2}
-                placeholder="Ej. Hipertensión arterial en tratamiento, diabetes tipo 2, cirugías previas..."
-                value={medicalHistory}
-                onChange={(e) => setMedicalHistory(e.target.value)}
-              />
-            </div>
+            <div className="form-section">
+              <div className="form-row">
+                <div className="form-group">
+                  <label className="form-label" htmlFor="np-blood">Grupo sanguíneo</label>
+                  <select
+                    id="np-blood"
+                    className="form-select"
+                    value={bloodType}
+                    onChange={(e) => setBloodType(e.target.value)}
+                  >
+                    {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map(bt => (
+                      <option key={bt} value={bt}>{bt}</option>
+                    ))}
+                  </select>
+                </div>
 
-            <div className="form-group">
-              <label className="form-label">Contacto de Emergencia</label>
-              <input 
-                type="text" 
-                className="form-input" 
-                placeholder="Nombre del familiar y teléfono (ej. Carlos Pérez +52 55 9988 7766)"
-                value={emergencyContact}
-                onChange={(e) => setEmergencyContact(e.target.value)}
-              />
+                <div className="form-group">
+                  <label className="form-label" htmlFor="np-allergies">Alergias</label>
+                  <input
+                    id="np-allergies"
+                    type="text"
+                    className="form-input"
+                    placeholder="Penicilina, AINEs. Vacío si no tiene"
+                    value={allergies}
+                    onChange={(e) => setAllergies(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="np-history">Antecedentes y enfermedades crónicas</label>
+                <textarea
+                  id="np-history"
+                  className="form-textarea"
+                  rows={2}
+                  placeholder="Hipertensión en tratamiento, diabetes tipo 2, cirugías previas"
+                  value={medicalHistory}
+                  onChange={(e) => setMedicalHistory(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="np-emergency">Contacto de emergencia</label>
+                <input
+                  id="np-emergency"
+                  type="text"
+                  className="form-input"
+                  placeholder="Nombre, parentesco y teléfono"
+                  value={emergencyContact}
+                  onChange={(e) => setEmergencyContact(e.target.value)}
+                />
+              </div>
             </div>
           </div>
 
           <div className="modal-footer">
-            <button type="button" className="btn-secondary" onClick={onClose}>
+            <button type="button" className="btn" onClick={onClose}>
               Cancelar
             </button>
-            <button type="submit" className="btn-primary" disabled={isSubmitting}>
-              <Save size={16} />
-              {isSubmitting ? 'Registrando...' : 'Guardar Expediente'}
+            <button type="submit" className="btn btn-primary" disabled={isSubmitting}>
+              {isSubmitting ? 'Guardando…' : 'Registrar paciente'}
             </button>
           </div>
         </form>

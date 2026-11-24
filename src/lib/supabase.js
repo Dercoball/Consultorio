@@ -8,6 +8,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Consulta Medicina General',
     category: 'Consulta',
     price: 500.00,
+    doctor_fee: 250.00,
     description: 'Valoración médica general, exploración física y prescripción.',
     is_active: true
   },
@@ -17,6 +18,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Consulta Especialista',
     category: 'Consulta',
     price: 850.00,
+    doctor_fee: 450.00,
     description: 'Interconsulta con especialista (Pediatría, Cirugía, Ortopedia).',
     is_active: true
   },
@@ -26,6 +28,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Hospitalización Estándar (Día/Cama)',
     category: 'Hospitalización',
     price: 2800.00,
+    doctor_fee: 600.00,
     description: 'Incluye estancia hospitalaria, monitoreo de enfermería y alimentación.',
     is_active: true
   },
@@ -35,6 +38,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Hospitalización Suite / Privada (Día)',
     category: 'Hospitalización',
     price: 4200.00,
+    doctor_fee: 600.00,
     description: 'Habitación ejecutiva privada con cama para acompañante.',
     is_active: true
   },
@@ -44,6 +48,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Cirugía Menor Ambulatoria',
     category: 'Cirugía',
     price: 7500.00,
+    doctor_fee: 3000.00,
     description: 'Quirófano menor, anestesia local y área de recuperación.',
     is_active: true
   },
@@ -53,6 +58,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Cirugía Mayor Programada',
     category: 'Cirugía',
     price: 18500.00,
+    doctor_fee: 8000.00,
     description: 'Derechos de quirófano general, instrumental y recuperación.',
     is_active: true
   },
@@ -62,6 +68,7 @@ const INITIAL_DEMO_SERVICES = [
     name: 'Atención Médica en Urgencias',
     category: 'Urgencias',
     price: 1200.00,
+    doctor_fee: 400.00,
     description: 'Valoración inicial inmediata, signos vitales y estabilización.',
     is_active: true
   }
@@ -113,73 +120,113 @@ const INITIAL_DEMO_PATIENTS = [
   }
 ];
 
-const getTodayString = () => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+const toDateString = (d) => {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
 
-// ADMISIONES DEMO CON ENFOQUE ADMINISTRATIVO
+const getTodayString = () => toDateString(new Date());
+
+// Fecha relativa a hoy (n días atrás), para que el demo tenga historial
+const daysAgo = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return toDateString(d);
+};
+
+// CATÁLOGO DE MÉDICOS (nombres tomados de medicaelrosario.com)
+const INITIAL_DEMO_DOCTORS = [
+  { id: 'd-1', full_name: 'Dr. Ernesto Javier Palma Ramírez', specialty: 'Cirugía General', is_active: true },
+  { id: 'd-2', full_name: 'Dr. Arturo Ramírez Munguía', specialty: 'Cirugía General', is_active: true },
+  { id: 'd-3', full_name: 'Dr. Alejandro Urban Baeza', specialty: 'Cirugía de Columna y Ortopedia', is_active: true },
+  { id: 'd-4', full_name: 'Dr. César Domingo Iñiguez Anaya', specialty: 'Ortopedia y Traumatología', is_active: true },
+  { id: 'd-5', full_name: 'Dra. María Elena Cernas Romero', specialty: 'Cardiología', is_active: true },
+  { id: 'd-6', full_name: 'Dra. Yadira Verdi Flores', specialty: 'Ginecología', is_active: true },
+  { id: 'd-7', full_name: 'Dr. H. Jorge López Victoria', specialty: 'Medicina Interna', is_active: true },
+  { id: 'd-8', full_name: 'Dr. Alejandro Ayala Berra', specialty: 'Pediatría', is_active: true },
+  { id: 'd-9', full_name: 'Dr. Adrián Díaz Vega', specialty: 'Urología', is_active: true },
+  { id: 'd-10', full_name: 'Dra. Gardenia Melo Lua', specialty: 'Angiología', is_active: true },
+  { id: 'd-11', full_name: 'Dra. Natziely López López', specialty: 'Medicina Familiar y Gerontología', is_active: true }
+];
+
+const demoAppointment = (fields) => ({
+  duration_minutes: 30,
+  shift: 'matutino',
+  admission_type: 'consulta_externa',
+  room_bed: null,
+  payment_status: 'pagado',
+  status: 'atendida',
+  notes: '',
+  created_at: new Date().toISOString(),
+  ...fields
+});
+
+// ADMISIONES DEMO: hoy y días anteriores, para poder probar el corte semanal
 const INITIAL_DEMO_APPOINTMENTS = [
-  {
-    id: 'a-1',
-    patient_id: 'p-1',
-    service_id: 's-1',
-    doctor_name: 'Dr. Alejandro Morales',
-    specialty: 'Medicina General',
-    appointment_date: getTodayString(),
-    appointment_time: '09:00',
-    duration_minutes: 30,
-    shift: 'matutino',
-    admission_type: 'consulta_externa',
-    room_bed: 'Consultorio 1',
-    cost: 500.00,
-    payment_status: 'pagado',
+  demoAppointment({
+    id: 'a-1', patient_id: 'p-1', service_id: 's-1',
+    doctor_name: 'Dra. Natziely López López', specialty: 'Medicina Familiar y Gerontología',
+    appointment_date: getTodayString(), appointment_time: '09:00',
+    room_bed: 'Consultorio 1', cost: 500.00, doctor_fee: 250.00,
     reason: 'Control mensual de presión arterial',
-    status: 'atendida',
-    notes: 'Recibo No. 1042 emitido en caja.',
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'a-2',
-    patient_id: 'p-2',
-    service_id: 's-6',
-    doctor_name: 'Dr. Gabriel Soto',
-    specialty: 'Traumatología y Cirugía',
-    appointment_date: getTodayString(),
-    appointment_time: '11:30',
-    duration_minutes: 90,
-    shift: 'matutino',
-    admission_type: 'cirugia_programada',
-    room_bed: 'Quirófano 1 / Cama 104',
-    cost: 18500.00,
-    payment_status: 'anticipo',
+    notes: 'Recibo No. 1042 emitido en caja.'
+  }),
+  demoAppointment({
+    id: 'a-2', patient_id: 'p-2', service_id: 's-6',
+    doctor_name: 'Dr. César Domingo Iñiguez Anaya', specialty: 'Ortopedia y Traumatología',
+    appointment_date: getTodayString(), appointment_time: '11:30', duration_minutes: 90,
+    admission_type: 'cirugia_programada', room_bed: 'Quirófano 1 / Cama 104',
+    cost: 18500.00, doctor_fee: 8000.00, payment_status: 'anticipo', status: 'confirmada',
     reason: 'Cirugía de meniscos rodilla derecha',
-    status: 'confirmada',
-    notes: 'Anticipo de $9,000 liquidado. Saldo pendiente al alta.',
-    created_at: new Date().toISOString()
-  },
-  {
-    id: 'a-3',
-    patient_id: 'p-3',
-    service_id: 's-3',
-    doctor_name: 'Dra. Sofía Valenzuela',
-    specialty: 'Medicina Interna',
-    appointment_date: getTodayString(),
-    appointment_time: '16:00',
-    duration_minutes: 45,
-    shift: 'vespertino',
-    admission_type: 'hospitalizacion',
-    room_bed: 'Habitación 205',
-    cost: 2800.00,
-    payment_status: 'pendiente',
+    notes: 'Anticipo de $9,000 liquidado. Saldo pendiente al alta.'
+  }),
+  demoAppointment({
+    id: 'a-3', patient_id: 'p-3', service_id: 's-3',
+    doctor_name: 'Dr. H. Jorge López Victoria', specialty: 'Medicina Interna',
+    appointment_date: getTodayString(), appointment_time: '16:00', duration_minutes: 45,
+    shift: 'vespertino', admission_type: 'hospitalizacion', room_bed: 'Habitación 205',
+    cost: 2800.00, doctor_fee: 600.00, payment_status: 'pendiente', status: 'confirmada',
     reason: 'Ingreso hospitalario por cuadro asmático severo',
-    status: 'confirmada',
-    notes: 'Ingreso admitido por turno vespertino. Pendiente cobro de depósito.',
-    created_at: new Date().toISOString()
-  }
+    notes: 'Pendiente cobro de depósito.'
+  }),
+  demoAppointment({
+    id: 'a-4', patient_id: 'p-2', service_id: 's-2',
+    doctor_name: 'Dr. César Domingo Iñiguez Anaya', specialty: 'Ortopedia y Traumatología',
+    appointment_date: daysAgo(3), appointment_time: '10:00',
+    cost: 850.00, doctor_fee: 450.00,
+    reason: 'Valoración prequirúrgica de rodilla'
+  }),
+  demoAppointment({
+    id: 'a-5', patient_id: 'p-1', service_id: 's-1',
+    doctor_name: 'Dra. Natziely López López', specialty: 'Medicina Familiar y Gerontología',
+    appointment_date: daysAgo(4), appointment_time: '12:30',
+    cost: 500.00, doctor_fee: 250.00,
+    reason: 'Revisión de estudios de laboratorio'
+  }),
+  demoAppointment({
+    id: 'a-6', patient_id: 'p-3', service_id: 's-7',
+    doctor_name: 'Dr. H. Jorge López Victoria', specialty: 'Medicina Interna',
+    appointment_date: daysAgo(2), appointment_time: '18:40', shift: 'vespertino',
+    admission_type: 'urgencias', cost: 1200.00, doctor_fee: 400.00, payment_status: 'pendiente',
+    reason: 'Crisis asmática, nebulización y observación'
+  }),
+  demoAppointment({
+    id: 'a-7', patient_id: 'p-2', service_id: 's-5',
+    doctor_name: 'Dr. Ernesto Javier Palma Ramírez', specialty: 'Cirugía General',
+    appointment_date: daysAgo(5), appointment_time: '08:30', duration_minutes: 60,
+    admission_type: 'cirugia_programada', room_bed: 'Quirófano 2',
+    cost: 7500.00, doctor_fee: 3000.00,
+    reason: 'Resección de lipoma en espalda'
+  }),
+  demoAppointment({
+    id: 'a-8', patient_id: 'p-1', service_id: 's-2',
+    doctor_name: 'Dra. María Elena Cernas Romero', specialty: 'Cardiología',
+    appointment_date: daysAgo(1), appointment_time: '15:00', shift: 'vespertino',
+    cost: 850.00, doctor_fee: 450.00, payment_status: 'anticipo',
+    reason: 'Valoración cardiológica por hipertensión'
+  })
 ];
 
 // GESTIÓN DE CONFIGURACIÓN SUPABASE
@@ -257,6 +304,7 @@ const getLocalDemoData = () => {
   let services = localStorage.getItem('elrosario_demo_services');
   let patients = localStorage.getItem('elrosario_demo_patients');
   let appointments = localStorage.getItem('elrosario_demo_appointments');
+  let doctors = localStorage.getItem('elrosario_demo_doctors');
 
   if (!services) {
     localStorage.setItem('elrosario_demo_services', JSON.stringify(INITIAL_DEMO_SERVICES));
@@ -271,8 +319,26 @@ const getLocalDemoData = () => {
     appointments = JSON.stringify(INITIAL_DEMO_APPOINTMENTS);
   }
 
+  if (!doctors) {
+    localStorage.setItem('elrosario_demo_doctors', JSON.stringify(INITIAL_DEMO_DOCTORS));
+    doctors = JSON.stringify(INITIAL_DEMO_DOCTORS);
+  }
+
+  // Datos demo creados antes de la nómina: completar honorarios faltantes
+  const parsedServices = JSON.parse(services);
+  let migrated = false;
+  for (const srv of parsedServices) {
+    if (srv.doctor_fee === undefined) {
+      const seed = INITIAL_DEMO_SERVICES.find(s => s.id === srv.id);
+      srv.doctor_fee = seed ? seed.doctor_fee : 0;
+      migrated = true;
+    }
+  }
+  if (migrated) localStorage.setItem('elrosario_demo_services', JSON.stringify(parsedServices));
+
   return {
-    services: JSON.parse(services),
+    doctors: JSON.parse(doctors),
+    services: parsedServices,
     patients: JSON.parse(patients),
     appointments: JSON.parse(appointments)
   };
@@ -366,6 +432,74 @@ export const deleteService = async (serviceId) => {
   const demo = getLocalDemoData();
   demo.services = demo.services.filter(s => s.id !== serviceId);
   saveLocalDemoData('services', demo.services);
+  return { success: true };
+};
+
+// -----------------------------------------------------------------
+// MÉDICOS (catálogo para captura y nómina)
+// El nombre no se edita después de crearlo: la nómina agrupa por nombre.
+// -----------------------------------------------------------------
+export const fetchDoctors = async () => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('doctors')
+        .select('*')
+        .order('full_name', { ascending: true });
+      if (!error && data && data.length > 0) return data;
+    } catch (e) {
+      console.warn('Fallback a médicos locales:', e);
+    }
+  }
+  return [...getLocalDemoData().doctors].sort((a, b) => a.full_name.localeCompare(b.full_name, 'es'));
+};
+
+export const createDoctor = async (doctorData) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('doctors')
+        .insert([doctorData])
+        .select()
+        .single();
+      if (!error && data) return { success: true, data };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  const demo = getLocalDemoData();
+  const exists = demo.doctors.some(d => d.full_name.trim().toLowerCase() === doctorData.full_name.trim().toLowerCase());
+  if (exists) return { success: false, error: 'Ya existe un médico con ese nombre.' };
+  const newDoctor = { is_active: true, ...doctorData, id: `d-${Date.now()}` };
+  demo.doctors.push(newDoctor);
+  saveLocalDemoData('doctors', demo.doctors);
+  return { success: true, data: newDoctor };
+};
+
+export const updateDoctor = async (doctorId, updatedFields) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('doctors')
+        .update(updatedFields)
+        .eq('id', doctorId)
+        .select()
+        .single();
+      if (!error) return { success: true, data };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+
+  const demo = getLocalDemoData();
+  demo.doctors = demo.doctors.map(d => d.id === doctorId ? { ...d, ...updatedFields } : d);
+  saveLocalDemoData('doctors', demo.doctors);
   return { success: true };
 };
 
@@ -475,6 +609,7 @@ export const createAppointment = async (appointmentData) => {
     admission_type: appointmentData.admission_type || 'consulta_externa',
     payment_status: appointmentData.payment_status || 'pendiente',
     cost: Number(appointmentData.cost) || 0,
+    doctor_fee: Number(appointmentData.doctor_fee) || 0,
     created_at: new Date().toISOString()
   };
   demo.appointments.push(newApp);

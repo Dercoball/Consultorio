@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.services (
     name TEXT NOT NULL,
     category TEXT NOT NULL CHECK (category IN ('Consulta', 'Hospitalización', 'Cirugía', 'Urgencias', 'Estudio')),
     price NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    doctor_fee NUMERIC(10, 2) NOT NULL DEFAULT 0.00, -- Honorario fijo del médico por este servicio
     description TEXT,
     is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
@@ -51,6 +52,7 @@ CREATE TABLE IF NOT EXISTS public.appointments (
     admission_type TEXT NOT NULL DEFAULT 'consulta_externa' CHECK (admission_type IN ('consulta_externa', 'hospitalizacion', 'cirugia_programada', 'urgencias', 'estudio')),
     room_bed TEXT, -- Habitación o Cama asignada si aplica
     cost NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    doctor_fee NUMERIC(10, 2) NOT NULL DEFAULT 0.00, -- Honorario congelado al registrar la admisión
     payment_status TEXT NOT NULL DEFAULT 'pendiente' CHECK (payment_status IN ('pendiente', 'pagado', 'anticipo')),
     
     reason TEXT NOT NULL,
@@ -60,7 +62,17 @@ CREATE TABLE IF NOT EXISTS public.appointments (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 
+-- 3b. CATÁLOGO DE MÉDICOS (la nómina agrupa por nombre)
+CREATE TABLE IF NOT EXISTS public.doctors (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    full_name TEXT UNIQUE NOT NULL,
+    specialty TEXT NOT NULL DEFAULT 'Medicina General',
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
+);
+
 -- 4. ÍNDICES DE RENDIMIENTO
+CREATE INDEX IF NOT EXISTS idx_appointments_doctor ON public.appointments(doctor_name);
 CREATE INDEX IF NOT EXISTS idx_services_category ON public.services(category);
 CREATE INDEX IF NOT EXISTS idx_patients_document ON public.patients(document_id);
 CREATE INDEX IF NOT EXISTS idx_patients_name ON public.patients(full_name);
@@ -73,6 +85,7 @@ CREATE INDEX IF NOT EXISTS idx_appointments_payment ON public.appointments(payme
 ALTER TABLE public.services ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.patients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.doctors ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Lectura pública/anon de servicios" ON public.services FOR ALL TO anon USING (true) WITH CHECK (true);
 CREATE POLICY "Gestión de servicios a usuarios autenticados" ON public.services FOR ALL TO authenticated USING (true) WITH CHECK (true);
@@ -81,6 +94,9 @@ CREATE POLICY "Acceso a pacientes anon" ON public.patients FOR ALL TO anon USING
 CREATE POLICY "Acceso a pacientes autenticados" ON public.patients FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 CREATE POLICY "Acceso a citas anon" ON public.appointments FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "Acceso a médicos anon" ON public.doctors FOR ALL TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "Acceso a médicos autenticados" ON public.doctors FOR ALL TO authenticated USING (true) WITH CHECK (true);
+
 CREATE POLICY "Acceso a citas autenticados" ON public.appointments FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
 -- 6. HABILITAR REALTIME

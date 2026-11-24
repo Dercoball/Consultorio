@@ -1,47 +1,40 @@
 import React from 'react';
-import { 
-  BedDouble, 
-  Activity, 
-  CheckCircle2, 
-  AlertCircle, 
-  ShieldCheck, 
-  User, 
-  Clock, 
-  FileText,
-  Building2,
-  Stethoscope
-} from 'lucide-react';
+import { FileText } from 'lucide-react';
 
 export default function BedsView({ appointments, onSelectPatient }) {
   // Mapear ingresos activos con cama o quirófano asignado
   const activeAdmissions = appointments.filter(a => a.status !== 'cancelada');
 
-  // Censo de Camas del Hospital
+  // Censo de camas (number se usa para empatar con room_bed de la admisión)
   const hospitalBeds = [
-    { number: 'Habitación 101', type: 'Estándar', floor: 'Piso 1 - Hospitalización General' },
-    { number: 'Habitación 102', type: 'Estándar', floor: 'Piso 1 - Hospitalización General' },
-    { number: 'Habitación 103', type: 'Estándar', floor: 'Piso 1 - Hospitalización General' },
-    { number: 'Quirófano 1 / Cama 104', type: 'Recuperación Quirúrgica', floor: 'Unidad Quirúrgica' },
-    { number: 'Habitación 105', type: 'Estándar', floor: 'Piso 1 - Hospitalización General' },
-    { number: 'Suite 201', type: 'Suite Privada', floor: 'Piso 2 - Hospitalización Ejecutiva' },
-    { number: 'Habitación 202', type: 'Estándar', floor: 'Piso 2 - Hospitalización General' },
-    { number: 'Habitación 203', type: 'Estándar', floor: 'Piso 2 - Hospitalización General' },
-    { number: 'Habitación 204', type: 'Estándar', floor: 'Piso 2 - Hospitalización General' },
-    { number: 'Habitación 205', type: 'Hospitalización Especializada', floor: 'Piso 2 - Hospitalización General' },
+    { number: 'Habitación 101', label: '101', type: 'Estándar', level: 1 },
+    { number: 'Habitación 102', label: '102', type: 'Estándar', level: 1 },
+    { number: 'Habitación 103', label: '103', type: 'Estándar', level: 1 },
+    { number: 'Quirófano 1 / Cama 104', label: '104', type: 'Recuperación', level: 1 },
+    { number: 'Habitación 105', label: '105', type: 'Estándar', level: 1 },
+    { number: 'Suite 201', label: '201', type: 'Suite privada', level: 2 },
+    { number: 'Habitación 202', label: '202', type: 'Estándar', level: 2 },
+    { number: 'Habitación 203', label: '203', type: 'Estándar', level: 2 },
+    { number: 'Habitación 204', label: '204', type: 'Estándar', level: 2 },
+    { number: 'Habitación 205', label: '205', type: 'Especializada', level: 2 },
   ];
 
-  // Quirófanos según sitio web (NOM-026-SSA3-2012 y COFEPRIS)
+  const floors = [
+    { level: 2, name: 'Piso 2', note: 'Hospitalización y suites' },
+    { level: 1, name: 'Piso 1', note: 'Hospitalización y recuperación' },
+  ];
+
   const operatingRooms = [
-    { 
-      name: 'Quirófano 1 - Cirugía Mayor', 
-      spec: 'Mesa multiposición, máquina de anestesia, carro de paro 100%, electrocauterio 300W',
-      norm: 'NOM-026-SSA3-2012 / COFEPRIS',
+    {
+      name: 'Quirófano 1',
+      use: 'Cirugía mayor',
+      spec: 'Mesa multiposición, máquina de anestesia, carro de paro, electrocauterio',
       assignedAdmission: activeAdmissions.find(a => a.admission_type === 'cirugia_programada' || (a.room_bed && a.room_bed.includes('Quirófano 1')))
     },
-    { 
-      name: 'Quirófano 2 - Cirugía Menor y Ambulatoria', 
-      spec: 'Mesa quirúrgica, lámpara satélite LED, instrumental de corte y sutura',
-      norm: 'NOM-026-SSA3-2012 / COFEPRIS',
+    {
+      name: 'Quirófano 2',
+      use: 'Cirugía menor y ambulatoria',
+      spec: 'Mesa quirúrgica, lámpara LED, instrumental de corte y sutura',
       assignedAdmission: null
     }
   ];
@@ -61,223 +54,107 @@ export default function BedsView({ appointments, onSelectPatient }) {
 
   return (
     <div>
-      {/* Tarjetas KPI de Censo */}
-      <div className="kpi-grid">
-        <div className="kpi-card">
-          <div>
-            <span className="kpi-label">Camas Ocupadas</span>
-            <span className="kpi-value">{occupiedBedsCount}</span>
-            <span className="kpi-subtext">Pacientes hospitalizados hoy</span>
-          </div>
-          <div className="kpi-icon-box amber">
-            <BedDouble size={22} />
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div>
-            <span className="kpi-label">Camas Disponibles</span>
-            <span className="kpi-value">{availableBedsCount}</span>
-            <span className="kpi-subtext">Listas para admisión inmediata</span>
-          </div>
-          <div className="kpi-icon-box emerald">
-            <CheckCircle2 size={22} />
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div>
-            <span className="kpi-label">Quirófanos en Uso</span>
-            <span className="kpi-value">{activeSurgeriesCount} / {operatingRooms.length}</span>
-            <span className="kpi-subtext">Cirugías programadas activas</span>
-          </div>
-          <div className="kpi-icon-box teal">
-            <Activity size={22} />
-          </div>
-        </div>
-
-        <div className="kpi-card">
-          <div>
-            <span className="kpi-label">Cumplimiento Quirúrgico</span>
-            <span className="kpi-value">100%</span>
-            <span className="kpi-subtext">Norma NOM-026-SSA3-2012</span>
-          </div>
-          <div className="kpi-icon-box blue">
-            <ShieldCheck size={22} />
-          </div>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Camas y quirófanos</h1>
+          <p className="page-summary">
+            <strong>{occupiedBedsCount} de {mappedBeds.length}</strong> camas ocupadas, {availableBedsCount} libres.{' '}
+            <strong>{activeSurgeriesCount} de {operatingRooms.length}</strong> quirófanos en uso.
+          </p>
         </div>
       </div>
 
-      {/* SECCIÓN: UNIDAD QUIRÚRGICA */}
-      <div style={{ marginBottom: '32px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-          <Activity size={18} color="var(--indigo-surgery)" />
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-            Unidad Quirúrgica (Quirófanos COFEPRIS)
-          </h3>
+      <section className="section">
+        <div className="section-head">
+          <h2 className="section-title">Quirófanos</h2>
         </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '16px' }}>
-          {operatingRooms.map(room => (
-            <div 
-              key={room.name}
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
-                borderLeft: `4px solid ${room.assignedAdmission ? 'var(--indigo-surgery)' : 'var(--emerald-paid)'}`,
-                borderRadius: 'var(--radius-md)',
-                padding: '20px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <h4 style={{ fontSize: '0.96rem', fontWeight: 700, color: 'var(--text-primary)' }}>{room.name}</h4>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{room.norm}</span>
-                </div>
-                <span 
-                  style={{
-                    padding: '3px 8px',
-                    borderRadius: 'var(--radius-xs)',
-                    fontSize: '0.72rem',
-                    fontWeight: 700,
-                    background: room.assignedAdmission ? 'rgba(79, 70, 229, 0.15)' : 'rgba(5, 150, 105, 0.15)',
-                    color: room.assignedAdmission ? '#818cf8' : '#34d399',
-                    border: `1px solid ${room.assignedAdmission ? 'rgba(79, 70, 229, 0.3)' : 'rgba(5, 150, 105, 0.3)'}`
-                  }}
-                >
-                  {room.assignedAdmission ? 'EN OPERACIÓN' : 'DISPONIBLE'}
-                </span>
-              </div>
-
-              <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                {room.spec}
-              </p>
-
-              {room.assignedAdmission ? (
-                <div style={{ 
-                  background: 'var(--bg-surface)', 
-                  border: '1px solid var(--border-subtle)', 
-                  borderRadius: 'var(--radius-sm)', 
-                  padding: '12px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px'
-                }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.86rem', color: 'var(--text-primary)' }}>
-                      {room.assignedAdmission.patient?.full_name}
-                    </span>
-                    <button 
-                      className="btn-action-icon"
-                      onClick={() => onSelectPatient(room.assignedAdmission.patient)}
-                      title="Ver expediente"
-                    >
-                      <FileText size={14} />
-                    </button>
-                  </div>
-                  <span style={{ fontSize: '0.76rem', color: 'var(--indigo-surgery)', fontWeight: 600 }}>
-                    {room.assignedAdmission.reason}
-                  </span>
-                  <div style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                    Cirujano: {room.assignedAdmission.doctor_name} • Hora: {room.assignedAdmission.appointment_time?.slice(0, 5)} hrs
-                  </div>
-                </div>
-              ) : (
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)', fontStyle: 'italic', padding: '8px 0' }}>
-                  Listo para esterilización o cirugía de urgencia / programada 24/7.
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* SECCIÓN: CENSO DE CAMAS DE HOSPITALIZACIÓN */}
-      <div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-          <BedDouble size={18} color="var(--amber-hospital)" />
-          <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-            Censo de Habitaciones y Camas de Hospitalización (Pisos 1 y 2)
-          </h3>
-        </div>
-
-        <div className="census-grid">
-          {mappedBeds.map(bed => {
-            const isOccupied = Boolean(bed.admission);
+        <div className="or-grid">
+          {operatingRooms.map(room => {
+            const adm = room.assignedAdmission;
             return (
-              <div 
-                key={bed.number}
-                className={`bed-card ${isOccupied ? 'occupied' : 'available'}`}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                  <div>
-                    <h4 style={{ fontSize: '0.92rem', fontWeight: 800, color: 'var(--text-primary)' }}>
-                      {bed.number}
-                    </h4>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{bed.floor}</span>
-                  </div>
-                  <span 
-                    style={{
-                      padding: '2px 8px',
-                      borderRadius: 'var(--radius-xs)',
-                      fontSize: '0.7rem',
-                      fontWeight: 700,
-                      background: isOccupied ? 'rgba(217, 119, 6, 0.15)' : 'rgba(5, 150, 105, 0.15)',
-                      color: isOccupied ? '#fbbf24' : '#34d399',
-                      border: `1px solid ${isOccupied ? 'rgba(217, 119, 6, 0.3)' : 'rgba(5, 150, 105, 0.3)'}`
-                    }}
-                  >
-                    {isOccupied ? 'OCUPADA' : 'DISPONIBLE'}
-                  </span>
+              <div key={room.name} className={`or-room ${adm ? 'in-use' : ''}`}>
+                <div className="or-head">
+                  <span className="or-name">{room.name} <span className="muted">{room.use}</span></span>
+                  <span className={`or-state ${adm ? 'in-use' : 'free'}`}>{adm ? 'En uso' : 'Libre'}</span>
                 </div>
-
-                <div style={{ fontSize: '0.76rem', color: 'var(--text-secondary)' }}>
-                  Tipo: <strong style={{ color: 'var(--text-primary)' }}>{bed.type}</strong>
-                </div>
-
-                {isOccupied ? (
-                  <div style={{ 
-                    background: 'var(--bg-surface)', 
-                    border: '1px solid var(--border-subtle)', 
-                    borderRadius: 'var(--radius-sm)', 
-                    padding: '10px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px'
-                  }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 700, fontSize: '0.82rem', color: 'var(--text-primary)' }}>
-                        {bed.admission.patient?.full_name}
+                <span className="or-spec">{room.spec}</span>
+                {adm && (
+                  <div className="or-case">
+                    <div>
+                      <span className="cell-main">{adm.patient?.full_name}</span>
+                      <span className="cell-sub">{adm.reason}</span>
+                      <span className="cell-sub">
+                        {adm.doctor_name}, <span className="num">{adm.appointment_time?.slice(0, 5)}</span> h
                       </span>
-                      <button 
-                        className="btn-action-icon"
-                        onClick={() => onSelectPatient(bed.admission.patient)}
-                        title="Ver expediente"
-                        style={{ width: '24px', height: '24px' }}
-                      >
-                        <FileText size={12} />
-                      </button>
                     </div>
-                    <span style={{ fontSize: '0.72rem', color: '#fbbf24' }}>
-                      {bed.admission.reason}
-                    </span>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                      Médico: {bed.admission.doctor_name}
-                    </span>
-                  </div>
-                ) : (
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
-                    Cama limpia y equipada con monitoreo de enfermería 24 hrs.
+                    {adm.patient && (
+                      <button
+                        className="btn-icon"
+                        onClick={() => onSelectPatient(adm.patient)}
+                        title="Abrir expediente"
+                        aria-label="Abrir expediente"
+                      >
+                        <FileText size={15} />
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
+
+      <section className="section">
+        <div className="section-head">
+          <h2 className="section-title">Censo de camas</h2>
+          <span className="section-note">Clic en una cama ocupada para abrir el expediente</span>
+        </div>
+        <div className="ward">
+          {floors.map(floor => (
+            <div key={floor.level} className="ward-floor">
+              <div className="ward-floor-label">
+                {floor.name}
+                <small>{floor.note}</small>
+              </div>
+              <div className="ward-rooms">
+                {mappedBeds.filter(b => b.level === floor.level).map(bed => {
+                  const adm = bed.admission;
+                  const head = (
+                    <div className="room-head">
+                      <span className="room-no">{bed.label}</span>
+                      <span className="room-type">{bed.type}</span>
+                    </div>
+                  );
+
+                  if (!adm) {
+                    return (
+                      <div key={bed.number} className="room free">
+                        {head}
+                        <span className="room-free-label">Libre</span>
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <button
+                      key={bed.number}
+                      className="room"
+                      onClick={() => adm.patient && onSelectPatient(adm.patient)}
+                      title={`Abrir expediente de ${adm.patient?.full_name || 'paciente'}`}
+                    >
+                      {head}
+                      <span className="room-patient">{adm.patient?.full_name}</span>
+                      <span className="room-detail">{adm.reason}</span>
+                      <span className="room-detail">{adm.doctor_name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

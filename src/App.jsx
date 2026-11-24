@@ -1,37 +1,21 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
-import AppointmentsView from './components/AppointmentsView';
-import PatientsView from './components/PatientsView';
-import BedsView from './components/BedsView';
-import StatsView from './components/StatsView';
-import PricesView from './components/PricesView';
-import NewAppointmentModal from './components/NewAppointmentModal';
-import NewPatientModal from './components/NewPatientModal';
-import PatientDetailModal from './components/PatientDetailModal';
+import CaptureView from './components/CaptureView';
+import PayrollView from './components/PayrollView';
 import SupabaseConfigModal from './components/SupabaseConfigModal';
 import LoginView from './components/LoginView';
-import { 
-  AlertCircle, 
-  CheckCircle2 
-} from 'lucide-react';
-import { 
-  getSupabaseConfig, 
-  saveSupabaseConfig, 
-  fetchPatients, 
-  fetchAppointments, 
-  fetchServices,
-  createService,
-  updateService,
-  deleteService,
-  createPatient, 
-  createAppointment, 
-  updateAppointmentStatus, 
-  updatePaymentStatus,
-  deleteAppointment 
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  getSupabaseConfig,
+  saveSupabaseConfig,
+  fetchDoctors,
+  createDoctor,
+  updateDoctor
 } from './lib/supabase';
+import { fetchHonorarios, saveHonorarios } from './lib/consultas';
 
 export default function App() {
-  // Manejo de Tema Global
+  // Tema
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('elrosario_theme') || localStorage.getItem('saludnova_theme');
     if (saved) return saved;
@@ -48,237 +32,116 @@ export default function App() {
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
-  // Turno Activo en la cabecera
-  const [currentShift, setCurrentShift] = useState('matutino');
-  const toggleShift = () => setCurrentShift(prev => prev === 'matutino' ? 'vespertino' : 'matutino');
-
-  // Estado de usuario y autenticación
+  // Sesión
   const [activeUser, setActiveUser] = useState(() => {
     const saved = localStorage.getItem('elrosario_user') || localStorage.getItem('saludnova_user');
     return saved ? JSON.parse(saved) : {
-      id: 'user-medico-1',
-      name: 'Dr. Ernesto Palma',
-      email: 'dr.palma@medicaelrosario.com',
-      role: 'Médico Cirujano',
-      specialty: 'Cirugía General'
+      id: 'user-recepcion-1',
+      name: 'Valeria Cordero',
+      email: 'recepcion@medicaelrosario.com',
+      role: 'Recepción y Admisión',
+      specialty: 'Administración'
     };
   });
 
-  // Pestaña activa ('appointments' | 'patients' | 'beds' | 'prices' | 'stats')
-  const [activeTab, setActiveTab] = useState('appointments');
+  // Pantallas: 'captura' | 'nomina'
+  const [activeTab, setActiveTab] = useState('captura');
 
-  // Fecha seleccionada para admisiones (formato YYYY-MM-DD)
-  const [selectedDate, setSelectedDate] = useState(() => {
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  });
+  // Alt+1 Captura, Alt+2 Nómina
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.key === '1') { e.preventDefault(); setActiveTab('captura'); }
+      if (e.key === '2') { e.preventDefault(); setActiveTab('nomina'); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  // Datos principales
-  const [patients, setPatients] = useState([]);
-  const [services, setServices] = useState([]);
-  const [appointments, setAppointments] = useState([]);
-  const [allAppointments, setAllAppointments] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Catálogos
+  const [doctors, setDoctors] = useState([]);
+  const [honorarios, setHonorarios] = useState({ general: 0, nocturna: 0 });
 
-  // Configuración de Supabase
+  // Supabase
   const [supabaseConfig, setSupabaseConfig] = useState(getSupabaseConfig());
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 
-  // Modales
-  const [isNewAppointmentModalOpen, setIsNewAppointmentModalOpen] = useState(false);
-  const [isNewPatientModalOpen, setIsNewPatientModalOpen] = useState(false);
-  const [isPatientDetailModalOpen, setIsPatientDetailModalOpen] = useState(false);
-  const [selectedPatient, setSelectedPatient] = useState(null);
-
-  // Sistema de Notificaciones Toast
+  // Avisos
   const [toasts, setToasts] = useState([]);
-
-  const addToast = (message, type = 'success') => {
-    const id = Date.now();
+  const addToast = useCallback((message, type = 'success') => {
+    const id = Date.now() + Math.random();
     setToasts(prev => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
     }, 4000);
-  };
+  }, []);
 
-  // Carga de datos
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadCatalogs = useCallback(async () => {
     try {
-      const pts = await fetchPatients();
-      setPatients(pts || []);
-
-      const srvs = await fetchServices();
-      setServices(srvs || []);
-
-      const dayApps = await fetchAppointments(selectedDate);
-      setAppointments(dayApps || []);
-
-      const totalApps = await fetchAppointments(null);
-      setAllAppointments(totalApps || []);
+      setDoctors(await fetchDoctors() || []);
+      setHonorarios(await fetchHonorarios());
     } catch (err) {
-      console.error('Error cargando datos:', err);
-      addToast('Error al sincronizar datos', 'error');
-    } finally {
-      setLoading(false);
+      console.error('Error cargando catálogos:', err);
+      addToast('No se pudieron cargar los datos. Revisa la conexión.', 'error');
     }
-  }, [selectedDate]);
+  }, [addToast]);
 
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    loadCatalogs();
+  }, [loadCatalogs]);
 
-  // Manejo de Configuración de Supabase
   const handleSaveConfig = (url, key) => {
     saveSupabaseConfig(url, key);
     const updated = getSupabaseConfig();
     setSupabaseConfig(updated);
-    loadData();
-    if (updated.isConfigured) {
-      addToast('Conectado exitosamente con Supabase.');
-    } else {
-      addToast('Se ha activado el Modo Demo.');
-    }
+    loadCatalogs();
+    addToast(updated.isConfigured ? 'Conectado a Supabase.' : 'Modo demo activado.');
   };
 
-  // Guardar nueva cita / admisión
-  const handleSaveAppointment = async (appointmentData) => {
-    const res = await createAppointment(appointmentData);
+  // Médicos
+  const handleCreateDoctor = async (doctorData) => {
+    const res = await createDoctor(doctorData);
     if (res.success) {
-      addToast('¡Admisión de paciente registrada correctamente!');
-      loadData();
-      return { success: true };
+      addToast(`Médico agregado: ${doctorData.full_name}.`);
+      setDoctors(await fetchDoctors());
     } else {
-      addToast(res.error || 'No se pudo registrar la admisión', 'error');
-      return { success: false, error: res.error };
+      addToast(res.error || 'No se pudo agregar al médico.', 'error');
     }
+    return res;
   };
 
-  // Actualizar estado clínico de la cita
-  const handleUpdateStatus = async (appointmentId, newStatus) => {
-    const res = await updateAppointmentStatus(appointmentId, newStatus);
+  const handleUpdateDoctor = async (doctorId, fields) => {
+    const res = await updateDoctor(doctorId, fields);
     if (res.success) {
-      setAppointments(prev => prev.map(a => a.id === appointmentId ? { ...a, status: newStatus } : a));
-      addToast(`Estado actualizado a "${newStatus}".`);
+      setDoctors(prev => prev.map(d => d.id === doctorId ? { ...d, ...fields } : d));
+      if ('is_active' in fields) addToast(fields.is_active ? 'Médico activado.' : 'Médico dado de baja.');
     } else {
-      addToast(res.error || 'Error al actualizar estado', 'error');
+      addToast(res.error || 'No se pudo actualizar al médico.', 'error');
     }
+    return res;
   };
 
-  // Actualizar estado de cobro / pago
-  const handleUpdatePaymentStatus = async (appointmentId, newPaymentStatus) => {
-    const res = await updatePaymentStatus(appointmentId, newPaymentStatus);
+  // Honorarios por tipo
+  const handleSaveHonorarios = async (fees) => {
+    const res = await saveHonorarios(fees);
     if (res.success) {
-      setAppointments(prev => prev.map(a => a.id === appointmentId ? { ...a, payment_status: newPaymentStatus } : a));
-      addToast(`Pago actualizado a "${newPaymentStatus}".`);
+      setHonorarios(res.data);
+      addToast('Honorarios guardados.');
     } else {
-      addToast(res.error || 'Error al actualizar pago', 'error');
+      addToast(res.error || 'No se pudieron guardar los honorarios.', 'error');
     }
+    return res;
   };
 
-  // Eliminar admisión / cita
-  const handleDeleteAppointment = async (appointmentId) => {
-    if (window.confirm('¿Seguro que deseas eliminar esta admisión de la agenda?')) {
-      const res = await deleteAppointment(appointmentId);
-      if (res.success) {
-        setAppointments(prev => prev.filter(a => a.id !== appointmentId));
-        addToast('Registro eliminado de la agenda.');
-      } else {
-        addToast(res.error || 'Error al eliminar', 'error');
-      }
-    }
-  };
-
-  // Guardar nuevo paciente
-  const handleSavePatient = async (patientData) => {
-    const res = await createPatient(patientData);
-    if (res.success) {
-      addToast('¡Paciente registrado con éxito!');
-      loadData();
-      return { success: true };
-    } else {
-      addToast(res.error || 'No se pudo registrar el paciente', 'error');
-      return { success: false, error: res.error };
-    }
-  };
-
-  // Gestión de Tarifas / Servicios
-  const handleSaveService = async (serviceData) => {
-    const res = await createService(serviceData);
-    if (res.success) {
-      addToast('¡Nueva tarifa configurada!');
-      loadData();
-      return { success: true };
-    } else {
-      addToast(res.error || 'Error al guardar tarifa', 'error');
-      return { success: false, error: res.error };
-    }
-  };
-
-  const handleUpdateService = async (serviceId, fields) => {
-    const res = await updateService(serviceId, fields);
-    if (res.success) {
-      addToast('Tarifa actualizada con éxito.');
-      loadData();
-      return { success: true };
-    } else {
-      addToast(res.error || 'Error al actualizar tarifa', 'error');
-      return { success: false, error: res.error };
-    }
-  };
-
-  const handleDeleteService = async (serviceId) => {
-    const res = await deleteService(serviceId);
-    if (res.success) {
-      addToast('Tarifa eliminada del catálogo.');
-      loadData();
-      return { success: true };
-    } else {
-      addToast(res.error || 'Error al eliminar tarifa', 'error');
-      return { success: false, error: res.error };
-    }
-  };
-
-  // Ver Ficha de Paciente
-  const handleSelectPatient = (patient) => {
-    setSelectedPatient(patient);
-    setIsPatientDetailModalOpen(true);
-  };
-
-  // Agendar cita directa para un paciente específico
-  const handleScheduleForPatient = (patient) => {
-    setSelectedPatient(patient);
-    setIsNewAppointmentModalOpen(true);
-  };
-
-  // Intercambiar rol rápido (Médico <-> Recepción)
+  // Sesión
   const handleSwitchUser = () => {
-    if (activeUser.role.includes('Médico')) {
-      const newUser = {
-        id: 'user-recepcion-1',
-        name: 'Valeria Cordero',
-        email: 'recepcion@medicaelrosario.com',
-        role: 'Recepción y Admisión',
-        specialty: 'Administración Hospitalaria'
-      };
-      setActiveUser(newUser);
-      localStorage.setItem('elrosario_user', JSON.stringify(newUser));
-      addToast('Cambiado a vista de Recepción.');
-    } else {
-      const newUser = {
-        id: 'user-medico-1',
-        name: 'Dr. Ernesto Palma',
-        email: 'dr.palma@medicaelrosario.com',
-        role: 'Médico Cirujano',
-        specialty: 'Cirugía General'
-      };
-      setActiveUser(newUser);
-      localStorage.setItem('elrosario_user', JSON.stringify(newUser));
-      addToast('Cambiado a vista de Médico.');
-    }
+    const toRecepcion = activeUser.role.includes('Médico');
+    const newUser = toRecepcion
+      ? { id: 'user-recepcion-1', name: 'Valeria Cordero', email: 'recepcion@medicaelrosario.com', role: 'Recepción y Admisión', specialty: 'Administración' }
+      : { id: 'user-medico-1', name: 'Dr. Ernesto Palma', email: 'dr.palma@medicaelrosario.com', role: 'Médico Cirujano', specialty: 'Cirugía General' };
+    setActiveUser(newUser);
+    localStorage.setItem('elrosario_user', JSON.stringify(newUser));
+    addToast(toRecepcion ? 'Cambiado a vista de Recepción.' : 'Cambiado a vista de Médico.');
   };
 
   const handleLogout = () => {
@@ -297,20 +160,11 @@ export default function App() {
     return <LoginView onLoginSuccess={handleLoginSuccess} />;
   }
 
-  const selectedPatientAppointments = selectedPatient 
-    ? allAppointments.filter(a => a.patient_id === selectedPatient.id)
-    : [];
-
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* 1. BARRA SUPERIOR UNIFICADA (100% ANCHO) */}
-      <Navbar 
+    <div className="app-shell">
+      <Navbar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
-        admissionCount={appointments.length}
-        patientCount={patients.length}
-        currentShift={currentShift}
-        onToggleShift={toggleShift}
         theme={theme}
         onToggleTheme={toggleTheme}
         supabaseConfig={supabaseConfig}
@@ -320,97 +174,39 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* 2. ESPACIO DE TRABAJO (MAX-WIDTH: 1720PX CENTRADO) */}
-      <main className="main-content-area">
-        <div className="content-container">
-          {activeTab === 'appointments' && (
-            <AppointmentsView 
-              appointments={appointments}
-              selectedDate={selectedDate}
-              onChangeDate={setSelectedDate}
-              onOpenNewAppointment={() => {
-                setSelectedPatient(null);
-                setIsNewAppointmentModalOpen(true);
-              }}
-              onUpdateStatus={handleUpdateStatus}
-              onUpdatePaymentStatus={handleUpdatePaymentStatus}
-              onDeleteAppointment={handleDeleteAppointment}
-              onSelectPatient={handleSelectPatient}
-            />
-          )}
+      <main className="workspace">
+        {activeTab === 'captura' && (
+          <CaptureView
+            doctors={doctors}
+            honorarios={honorarios}
+            onNotify={addToast}
+          />
+        )}
 
-          {activeTab === 'patients' && (
-            <PatientsView 
-              patients={patients}
-              onOpenNewPatient={() => setIsNewPatientModalOpen(true)}
-              onSelectPatient={handleSelectPatient}
-              onScheduleForPatient={handleScheduleForPatient}
-            />
-          )}
-
-          {activeTab === 'beds' && (
-            <BedsView 
-              appointments={allAppointments}
-              onSelectPatient={handleSelectPatient}
-            />
-          )}
-
-          {activeTab === 'prices' && (
-            <PricesView 
-              services={services}
-              onSaveService={handleSaveService}
-              onUpdateService={handleUpdateService}
-              onDeleteService={handleDeleteService}
-            />
-          )}
-
-          {activeTab === 'stats' && (
-            <StatsView 
-              appointments={allAppointments}
-              patients={patients}
-            />
-          )}
-        </div>
+        {activeTab === 'nomina' && (
+          <PayrollView
+            doctors={doctors}
+            honorarios={honorarios}
+            activeUser={activeUser}
+            onCreateDoctor={handleCreateDoctor}
+            onUpdateDoctor={handleUpdateDoctor}
+            onSaveHonorarios={handleSaveHonorarios}
+            onNotify={addToast}
+          />
+        )}
       </main>
 
-      {/* MODALES */}
-      <NewAppointmentModal 
-        isOpen={isNewAppointmentModalOpen}
-        onClose={() => setIsNewAppointmentModalOpen(false)}
-        patients={patients}
-        services={services}
-        preSelectedPatient={selectedPatient}
-        initialDate={selectedDate}
-        onSaveAppointment={handleSaveAppointment}
-        onOpenNewPatient={() => setIsNewPatientModalOpen(true)}
-      />
-
-      <NewPatientModal 
-        isOpen={isNewPatientModalOpen}
-        onClose={() => setIsNewPatientModalOpen(false)}
-        onSavePatient={handleSavePatient}
-      />
-
-      <PatientDetailModal 
-        patient={selectedPatient}
-        isOpen={isPatientDetailModalOpen}
-        onClose={() => setIsPatientDetailModalOpen(false)}
-        patientAppointments={selectedPatientAppointments}
-        onScheduleAppointment={handleScheduleForPatient}
-      />
-
-      <SupabaseConfigModal 
+      <SupabaseConfigModal
         isOpen={isConfigModalOpen}
         onClose={() => setIsConfigModalOpen(false)}
         currentConfig={supabaseConfig}
         onSaveConfig={handleSaveConfig}
       />
 
-      {/* NOTIFICACIONES TOAST */}
       <div className="toast-container" aria-live="polite">
         {toasts.map(t => (
           <div key={t.id} className={`toast ${t.type}`}>
-            {t.type === 'error' ? <AlertCircle size={18} color="#dc2626" /> : <CheckCircle2 size={18} color="#059669" />}
+            {t.type === 'error' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
             <span>{t.message}</span>
           </div>
         ))}

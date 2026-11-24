@@ -29,6 +29,17 @@ VITE_SUPABASE_ANON_KEY=tu-anon-key-aqui
 3. Abre el archivo `supabase_schema.sql` ubicado en la raíz de este proyecto, copia todo su contenido y pégalo en el editor de Supabase.
 4. Presiona **Run** para crear las tablas (`patients`, `appointments`), las políticas de seguridad RLS y los datos iniciales.
 
+### 3b. Activar la nómina de médicos (bases ya existentes)
+Si su base se creó antes del módulo de Nómina, corran también `supabase_nomina.sql` en el SQL Editor. Agrega:
+
+- `services.doctor_fee`: el honorario fijo que recibe el médico por cada servicio.
+- `appointments.doctor_fee`: el honorario que se guarda en cada admisión al registrarla.
+- La tabla `doctors`: el catálogo de médicos que usa recepción.
+
+Es idempotente, así que se puede correr más de una vez. Después capturen el honorario de cada servicio en **Tarifas**.
+
+**Cómo funciona el corte:** en **Nómina** entran todas las admisiones marcadas como *atendidas* de lunes a domingo, agrupadas por médico. Cada médico tiene su botón **Descargar Excel**.
+
 ### 4. Ejecutar en Desarrollo
 ```bash
 npm run dev

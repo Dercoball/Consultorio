@@ -1,22 +1,11 @@
 import React, { useState } from 'react';
-import { 
-  Users, 
-  Search, 
-  Plus, 
-  Phone, 
-  Mail, 
-  Calendar, 
-  Droplet, 
-  AlertTriangle, 
-  FileText,
-  HeartPulse
-} from 'lucide-react';
+import { Search, Plus, AlertTriangle, FileText, Calendar } from 'lucide-react';
 
-export default function PatientsView({ 
-  patients, 
-  onOpenNewPatient, 
-  onSelectPatient, 
-  onScheduleForPatient 
+export default function PatientsView({
+  patients,
+  onOpenNewPatient,
+  onSelectPatient,
+  onScheduleForPatient
 }) {
   const [search, setSearch] = useState('');
 
@@ -30,8 +19,13 @@ export default function PatientsView({
     );
   });
 
+  const hasAllergies = (p) =>
+    p.allergies &&
+    p.allergies.toLowerCase() !== 'ninguna' &&
+    p.allergies.toLowerCase() !== 'ninguna conocida';
+
   const totalPatients = patients.length;
-  const allergyPatientsCount = patients.filter(p => p.allergies && p.allergies.toLowerCase() !== 'ninguna' && p.allergies.toLowerCase() !== 'ninguna conocida').length;
+  const allergyPatientsCount = patients.filter(hasAllergies).length;
 
   // Calcular edad aproximada
   const getAge = (birthDate) => {
@@ -43,147 +37,117 @@ export default function PatientsView({
 
   return (
     <div>
-      {/* Resumen de Pacientes */}
-      <div className="stats-grid" style={{ marginBottom: '24px' }}>
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Total Pacientes Registrados</span>
-            <span className="stat-value">{totalPatients}</span>
-            <span className="stat-subtext">Expedientes activos en sistema</span>
-          </div>
-          <div className="stat-icon teal">
-            <Users size={22} />
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Con Alergias / Alertas</span>
-            <span className="stat-value">{allergyPatientsCount}</span>
-            <span className="stat-subtext">Pacientes con advertencias médicas</span>
-          </div>
-          <div className="stat-icon amber">
-            <AlertTriangle size={22} />
-          </div>
-        </div>
-      </div>
-
-      {/* Barra de Búsqueda y Botón Registrar */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-        <div style={{ position: 'relative', flex: '1', minWidth: '280px' }}>
-          <Search size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input 
-            type="text" 
-            placeholder="Buscar por nombre, cédula/DNI, teléfono o correo..." 
-            className="form-input" 
-            style={{ paddingLeft: '44px', width: '100%', height: '46px', fontSize: '0.95rem' }}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-
-        <button className="btn-primary" onClick={onOpenNewPatient} style={{ height: '46px' }}>
-          <Plus size={18} />
-          Registrar Paciente
-        </button>
-      </div>
-
-      {/* Rejilla de Pacientes */}
-      {filteredPatients.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon">
-            <Users size={28} />
-          </div>
-          <h4 className="empty-title">No se encontraron pacientes</h4>
-          <p className="empty-text">
-            {search ? `No hay resultados que coincidan con "${search}".` : 'No hay expedientes clínicos registrados aún.'}
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Pacientes</h1>
+          <p className="page-summary">
+            <strong>{totalPatients}</strong> expedientes, {allergyPatientsCount} con alergias registradas
           </p>
-          <button className="btn-primary" onClick={onOpenNewPatient} style={{ marginTop: '8px' }}>
-            <Plus size={16} />
-            Crear Primer Expediente
+        </div>
+        <div className="page-actions">
+          <div className="input-icon search">
+            <Search size={14} />
+            <input
+              type="search"
+              placeholder="Nombre, cédula, teléfono o correo"
+              className="form-input sm"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Buscar paciente"
+            />
+          </div>
+          <button className="btn btn-primary" onClick={onOpenNewPatient}>
+            <Plus size={15} />
+            Registrar paciente
           </button>
         </div>
-      ) : (
-        <div className="patients-grid">
-          {filteredPatients.map(patient => {
-            const hasAllergies = patient.allergies && 
-              patient.allergies.toLowerCase() !== 'ninguna' && 
-              patient.allergies.toLowerCase() !== 'ninguna conocida';
+      </div>
 
-            return (
-              <div key={patient.id} className="patient-card" onClick={() => onSelectPatient(patient)}>
-                <div className="patient-header">
-                  <div className="patient-avatar">
-                    {patient.full_name?.charAt(0) || 'P'}
-                  </div>
-                  <div className="patient-title-group">
-                    <span className="patient-name">{patient.full_name}</span>
-                    <span className="patient-doc">{patient.document_id}</span>
-                  </div>
-                </div>
-
-                <div className="patient-details-grid">
-                  <div className="detail-item">
-                    <span className="detail-label">Edad / Nacimiento</span>
-                    <span className="detail-val">{getAge(patient.birth_date)}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="detail-label">Grupo Sanguíneo</span>
-                    <span className="detail-val" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                      <Droplet size={13} color="#f87171" />
-                      {patient.blood_type || 'N/E'}
-                    </span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="detail-label">Teléfono</span>
-                    <span className="detail-val">{patient.phone || 'N/D'}</span>
-                  </div>
-                  <div className="detail-item">
-                    <span className="detail-label">Género</span>
-                    <span className="detail-val">{patient.gender || 'N/D'}</span>
-                  </div>
-                </div>
-
-                {/* Chip de Alergias */}
-                <div>
-                  {hasAllergies ? (
-                    <span className="allergies-chip">
-                      <AlertTriangle size={13} />
-                      Alergia: {patient.allergies}
-                    </span>
-                  ) : (
-                    <span style={{ fontSize: '0.74rem', color: 'var(--text-muted)' }}>
-                      Sin alergias registradas
-                    </span>
-                  )}
-                </div>
-
-                {/* Acciones de Tarjeta */}
-                <div style={{ display: 'flex', gap: '8px', marginTop: 'auto', paddingTop: '8px', borderTop: '1px solid var(--border-subtle)' }} onClick={(e) => e.stopPropagation()}>
-                  <button 
-                    className="btn-secondary" 
-                    style={{ flex: 1, padding: '8px 12px', fontSize: '0.8rem', justifyContent: 'center' }}
+      <section className="panel">
+        <div className="table-scroll">
+          <table className="data-table stack">
+            <thead>
+              <tr>
+                <th>Paciente</th>
+                <th>Edad</th>
+                <th>Sexo</th>
+                <th>Sangre</th>
+                <th>Teléfono</th>
+                <th>Alergias</th>
+                <th><span className="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredPatients.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="empty">
+                    <strong>{search ? 'Ningún paciente coincide' : 'Aún no hay pacientes'}</strong>
+                    {search
+                      ? `No hay resultados para "${search}". Revisa la cédula o registra al paciente.`
+                      : 'Registra al primer paciente para abrir su expediente.'}
+                    <div>
+                      <button className="btn btn-primary" onClick={onOpenNewPatient}>
+                        <Plus size={15} />
+                        Registrar paciente
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ) : (
+                filteredPatients.map(patient => (
+                  <tr
+                    key={patient.id}
+                    className="row clickable"
                     onClick={() => onSelectPatient(patient)}
                   >
-                    <FileText size={14} />
-                    Ver Ficha
-                  </button>
-
-                  <button 
-                    className="btn-primary" 
-                    style={{ padding: '8px 14px', fontSize: '0.8rem' }}
-                    onClick={() => onScheduleForPatient(patient)}
-                    title="Agendar cita para este paciente"
-                  >
-                    <Calendar size={14} />
-                    Cita
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+                    <td className="st-main">
+                      <span className="cell-main">{patient.full_name}</span>
+                      <span className="cell-sub num">{patient.document_id}</span>
+                    </td>
+                    <td className="nowrap num st-a" data-label="Edad">{getAge(patient.birth_date)}</td>
+                    <td className="st-b" data-label="Sexo">{patient.gender || 'N/D'}</td>
+                    <td className="strong num st-a" data-label="Sangre">{patient.blood_type || 'N/E'}</td>
+                    <td className="nowrap num st-b" data-label="Teléfono">{patient.phone || <span className="muted">N/D</span>}</td>
+                    <td data-label="Alergias">
+                      {hasAllergies(patient) ? (
+                        <span className="allergy">
+                          <AlertTriangle size={13} />
+                          {patient.allergies}
+                        </span>
+                      ) : (
+                        <span className="muted">Ninguna</span>
+                      )}
+                    </td>
+                    <td className="shrink right st-late" onClick={(e) => e.stopPropagation()}>
+                      <div className="cell-actions">
+                        <button className="btn" onClick={() => onSelectPatient(patient)}>
+                          <FileText size={14} />
+                          Ficha
+                        </button>
+                        <button
+                          className="btn"
+                          onClick={() => onScheduleForPatient(patient)}
+                          title="Agendar cita para este paciente"
+                        >
+                          <Calendar size={14} />
+                          Cita
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
-      )}
+        <div className="panel-foot">
+          <span>
+            {filteredPatients.length === totalPatients
+              ? `${totalPatients} pacientes`
+              : `${filteredPatients.length} de ${totalPatients} pacientes`}
+          </span>
+        </div>
+      </section>
     </div>
   );
 }

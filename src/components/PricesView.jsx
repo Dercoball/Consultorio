@@ -1,38 +1,35 @@
 import React, { useState } from 'react';
-import { 
-  DollarSign, 
-  Plus, 
-  Search, 
-  Edit3, 
-  Trash2, 
-  Check, 
-  X, 
-  Tag, 
-  Layers, 
-  TrendingUp, 
-  FileText,
-  Save,
-  AlertCircle
-} from 'lucide-react';
+import { Plus, Search, Edit3, Trash2, Check, X, AlertCircle } from 'lucide-react';
 
-export default function PricesView({ 
-  services, 
-  onSaveService, 
-  onUpdateService, 
-  onDeleteService 
+const money = (n) =>
+  '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const REQUIRES = {
+  'Hospitalización': 'Cama o habitación',
+  'Cirugía': 'Quirófano y recuperación',
+  'Consulta': 'Consultorio',
+  'Urgencias': 'Triage inmediato',
+};
+
+export default function PricesView({
+  services,
+  onSaveService,
+  onUpdateService,
+  onDeleteService
 }) {
   const [categoryFilter, setCategoryFilter] = useState('todas');
   const [searchQuery, setSearchQuery] = useState('');
-  
+
   // Estado para el modal de nuevo/editar servicio
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingService, setEditingService] = useState(null);
-  
+
   // Campos del formulario
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Consulta');
   const [price, setPrice] = useState('');
+  const [doctorFee, setDoctorFee] = useState('');
   const [description, setDescription] = useState('');
   const [error, setError] = useState('');
 
@@ -48,6 +45,7 @@ export default function PricesView({
     setName('');
     setCategory('Consulta');
     setPrice('');
+    setDoctorFee('');
     setDescription('');
     setError('');
     setIsModalOpen(true);
@@ -59,6 +57,7 @@ export default function PricesView({
     setName(srv.name);
     setCategory(srv.category);
     setPrice(srv.price);
+    setDoctorFee(srv.doctor_fee ?? '');
     setDescription(srv.description || '');
     setError('');
     setIsModalOpen(true);
@@ -69,11 +68,15 @@ export default function PricesView({
     setError('');
 
     if (!name.trim()) {
-      setError('El nombre del servicio es obligatorio.');
+      setError('Escribe el nombre del servicio.');
       return;
     }
     if (!price || Number(price) < 0) {
-      setError('El precio debe ser un número válido.');
+      setError('Escribe un precio válido, mayor o igual a 0.');
+      return;
+    }
+    if (Number(doctorFee) < 0) {
+      setError('El honorario del médico no puede ser negativo.');
       return;
     }
 
@@ -82,17 +85,18 @@ export default function PricesView({
       name: name.trim(),
       category: category,
       price: Number(price),
+      doctor_fee: Number(doctorFee) || 0,
       description: description.trim(),
       is_active: true
     };
 
     if (editingService) {
       const res = await onUpdateService(editingService.id, payload);
-      if (res && !res.success) setError(res.error || 'Error al actualizar');
+      if (res && !res.success) setError(res.error || 'No se pudo guardar la tarifa.');
       else setIsModalOpen(false);
     } else {
       const res = await onSaveService(payload);
-      if (res && !res.success) setError(res.error || 'Error al registrar servicio');
+      if (res && !res.success) setError(res.error || 'No se pudo registrar el servicio.');
       else setIsModalOpen(false);
     }
   };
@@ -117,274 +121,187 @@ export default function PricesView({
     return matchesCat && matchesQuery;
   });
 
-  // Métricas
   const totalCount = services.length;
-  const avgPrice = totalCount > 0 ? (services.reduce((acc, s) => acc + Number(s.price), 0) / totalCount).toFixed(0) : 0;
-  const surgeryCount = services.filter(s => s.category === 'Cirugía').length;
-  const hospCount = services.filter(s => s.category === 'Hospitalización').length;
+  const countFor = (cat) => services.filter(s => s.category === cat).length;
 
   return (
     <div>
-      {/* Resumen de Tarifas */}
-      <div className="stats-grid" style={{ marginBottom: '24px' }}>
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Servicios Configurados</span>
-            <span className="stat-value">{totalCount}</span>
-            <span className="stat-subtext">Catálogo activo de la clínica</span>
-          </div>
-          <div className="stat-icon teal">
-            <Layers size={22} />
-          </div>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Tarifas</h1>
+          <p className="page-summary"><strong>{totalCount}</strong> servicios, precios en pesos (MXN)</p>
         </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Tarifa Promedio</span>
-            <span className="stat-value">${Number(avgPrice).toLocaleString()}</span>
-            <span className="stat-subtext">Promedio general del tarifario</span>
+        <div className="page-actions">
+          <div className="input-icon search">
+            <Search size={14} />
+            <input
+              type="search"
+              placeholder="Servicio o código"
+              className="form-input sm"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Buscar servicio"
+            />
           </div>
-          <div className="stat-icon emerald">
-            <TrendingUp size={22} />
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Procedimientos Quirúrgicos</span>
-            <span className="stat-value">{surgeryCount}</span>
-            <span className="stat-subtext">Cirugías programadas y menores</span>
-          </div>
-          <div className="stat-icon indigo">
-            <Tag size={22} />
-          </div>
-        </div>
-
-        <div className="stat-card">
-          <div className="stat-info">
-            <span className="stat-label">Hospitalización / Camas</span>
-            <span className="stat-value">{hospCount}</span>
-            <span className="stat-subtext">Tipos de estancia configurados</span>
-          </div>
-          <div className="stat-icon amber">
-            <DollarSign size={22} />
-          </div>
-        </div>
-      </div>
-
-      {/* Barra de Controles y Búsqueda */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center', justifyContent: 'space-between', marginBottom: '24px' }}>
-        <div style={{ position: 'relative', flex: '1', minWidth: '280px' }}>
-          <Search size={18} style={{ position: 'absolute', left: '16px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }} />
-          <input 
-            type="text" 
-            placeholder="Buscar por servicio, código (ej. SRV-CIR-01)..." 
-            className="form-input" 
-            style={{ paddingLeft: '44px', width: '100%', height: '46px' }}
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
-        </div>
-
-        <button className="btn-primary" onClick={handleOpenCreate} style={{ height: '46px' }}>
-          <Plus size={18} />
-          Nueva Tarifa / Servicio
-        </button>
-      </div>
-
-      {/* Filtros de Categoría */}
-      <div className="filter-group" style={{ marginBottom: '20px' }}>
-        {categories.map(cat => (
-          <button 
-            key={cat}
-            className={`filter-chip ${categoryFilter === cat ? 'active' : ''}`}
-            onClick={() => setCategoryFilter(cat)}
-            style={{ textTransform: 'capitalize' }}
-          >
-            {cat === 'todas' ? `Todos (${totalCount})` : cat}
+          <button className="btn btn-primary" onClick={handleOpenCreate}>
+            <Plus size={15} />
+            Nueva tarifa
           </button>
-        ))}
+        </div>
       </div>
 
-      {/* Lista de Servicios y Precios */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        {filteredServices.map(srv => {
-          const isEditingThis = inlineEditingId === srv.id;
-
-          let badgeColor = 'rgba(20, 184, 166, 0.15)';
-          let badgeTextColor = 'var(--teal-400)';
-          if (srv.category === 'Cirugía') {
-            badgeColor = 'rgba(99, 102, 241, 0.15)';
-            badgeTextColor = '#818cf8';
-          } else if (srv.category === 'Hospitalización') {
-            badgeColor = 'rgba(245, 158, 11, 0.15)';
-            badgeTextColor = '#fbbf24';
-          } else if (srv.category === 'Urgencias') {
-            badgeColor = 'rgba(239, 68, 68, 0.15)';
-            badgeTextColor = '#f87171';
-          }
-
-          return (
-            <div 
-              key={srv.id} 
-              style={{
-                background: 'var(--bg-card)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-md)',
-                padding: '18px 24px',
-                display: 'grid',
-                gridTemplateColumns: '120px 1.5fr 1fr 180px auto',
-                alignItems: 'center',
-                gap: '20px',
-                backdropFilter: 'blur(8px)',
-                transition: 'var(--transition)'
-              }}
+      <section className="panel">
+        <div className="panel-bar">
+          <label className="inline-field">
+            Categoría
+            <select
+              className="form-select sm"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
             >
-              {/* Código y Categoría */}
-              <div>
-                <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', display: 'block', fontWeight: 700 }}>
-                  {srv.code}
-                </span>
-                <span 
-                  style={{ 
-                    display: 'inline-block',
-                    padding: '2px 8px', 
-                    borderRadius: 'var(--radius-full)', 
-                    fontSize: '0.72rem', 
-                    fontWeight: 700,
-                    background: badgeColor, 
-                    color: badgeTextColor,
-                    marginTop: '4px'
-                  }}
-                >
-                  {srv.category}
-                </span>
-              </div>
+              {categories.map(cat => (
+                <option key={cat} value={cat}>
+                  {cat === 'todas' ? 'Todas' : cat} ({cat === 'todas' ? totalCount : countFor(cat)})
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="muted">Clic en un precio para cambiarlo</span>
+        </div>
 
-              {/* Nombre y Descripción */}
-              <div>
-                <h4 style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text-primary)' }}>
-                  {srv.name}
-                </h4>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
-                  {srv.description || 'Sin descripción detallada.'}
-                </p>
-              </div>
-
-              {/* Tipo de Admisión Asociada */}
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                {srv.category === 'Hospitalización' && 'Requiere asignación de cama/habitación'}
-                {srv.category === 'Cirugía' && 'Requiere quirófano y recuperación'}
-                {srv.category === 'Consulta' && 'Atención en consultorio médico'}
-                {srv.category === 'Urgencias' && 'Admisión y triage inmediato'}
-              </div>
-
-              {/* Precio / Tarifa con edición rápida */}
-              <div>
-                {isEditingThis ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <span style={{ color: 'var(--teal-400)', fontWeight: 700 }}>$</span>
-                    <input 
-                      type="number" 
-                      className="form-input" 
-                      style={{ width: '100px', padding: '4px 8px', fontSize: '0.9rem' }}
-                      value={inlinePrice}
-                      onChange={(e) => setInlinePrice(e.target.value)}
-                      autoFocus
-                    />
-                    <button 
-                      className="btn-action-icon success" 
-                      onClick={() => handleSaveInlineEdit(srv.id)}
-                      title="Guardar nuevo precio"
-                    >
-                      <Check size={14} />
-                    </button>
-                    <button 
-                      className="btn-action-icon" 
-                      onClick={() => setInlineEditingId(null)}
-                      title="Cancelar"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                ) : (
-                  <div 
-                    style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
-                    onClick={() => handleStartInlineEdit(srv)}
-                    title="Haz clic para editar este precio rápidamente"
-                  >
-                    <span style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--teal-400)' }}>
-                      ${Number(srv.price).toLocaleString('es-MX', { minimumFractionDigits: 2 })}
-                    </span>
-                    <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>MXN</span>
-                    <Edit3 size={13} color="var(--text-muted)" />
-                  </div>
-                )}
-              </div>
-
-              {/* Acciones */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', justifyContent: 'flex-end' }}>
-                <button 
-                  className="btn-action-icon" 
-                  title="Editar servicio completo"
-                  onClick={() => handleOpenEdit(srv)}
-                >
-                  <Edit3 size={16} />
-                </button>
-                <button 
-                  className="btn-action-icon danger" 
-                  title="Eliminar tarifa"
-                  onClick={() => {
-                    if (window.confirm(`¿Deseas eliminar la tarifa "${srv.name}"?`)) {
-                      onDeleteService(srv.id);
-                    }
-                  }}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
+        <div className="table-scroll">
+          <table className="data-table stack">
+            <thead>
+              <tr>
+                <th>Código</th>
+                <th>Servicio</th>
+                <th>Categoría</th>
+                <th>Requiere</th>
+                <th className="right">Precio al paciente</th>
+                <th className="right">Honorario médico</th>
+                <th><span className="sr-only">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredServices.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="empty">
+                    <strong>Ninguna tarifa coincide</strong>
+                    Cambia la categoría o la búsqueda, o crea una tarifa nueva.
+                  </td>
+                </tr>
+              ) : (
+                filteredServices.map(srv => {
+                  const isEditingThis = inlineEditingId === srv.id;
+                  return (
+                    <tr key={srv.id} className="row">
+                      <td className="shrink num muted st-b st-late" data-label="Código">{srv.code}</td>
+                      <td className="st-main">
+                        <span className="cell-main">{srv.name}</span>
+                        {srv.description && <span className="cell-sub">{srv.description}</span>}
+                      </td>
+                      <td className="shrink st-a" data-label="Categoría">{srv.category}</td>
+                      <td className="muted nowrap st-b" data-label="Requiere">{REQUIRES[srv.category] || 'N/A'}</td>
+                      <td className="shrink right st-aside">
+                        {isEditingThis ? (
+                          <div className="price-edit">
+                            <input
+                              type="number"
+                              className="form-input sm"
+                              value={inlinePrice}
+                              onChange={(e) => setInlinePrice(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') handleSaveInlineEdit(srv.id);
+                                if (e.key === 'Escape') setInlineEditingId(null);
+                              }}
+                              aria-label={`Precio de ${srv.name}`}
+                              autoFocus
+                            />
+                            <button
+                              className="btn-icon confirm"
+                              onClick={() => handleSaveInlineEdit(srv.id)}
+                              title="Guardar precio"
+                              aria-label="Guardar precio"
+                            >
+                              <Check size={15} />
+                            </button>
+                            <button
+                              className="btn-icon"
+                              onClick={() => setInlineEditingId(null)}
+                              title="Cancelar"
+                              aria-label="Cancelar"
+                            >
+                              <X size={15} />
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            className="price-btn"
+                            onClick={() => handleStartInlineEdit(srv)}
+                            title="Cambiar precio"
+                          >
+                            <span className="cell-money">{money(srv.price)}</span>
+                          </button>
+                        )}
+                      </td>
+                      <td className="shrink right st-a" data-label="Honorario médico">
+                        {Number(srv.doctor_fee) > 0
+                          ? <span className="cell-money">{money(srv.doctor_fee)}</span>
+                          : <span className="fee-missing">Sin capturar</span>}
+                      </td>
+                      <td className="shrink right st-end st-late">
+                        <div className="cell-actions">
+                          <button
+                            className="btn-icon"
+                            title="Editar servicio"
+                            aria-label="Editar servicio"
+                            onClick={() => handleOpenEdit(srv)}
+                          >
+                            <Edit3 size={15} />
+                          </button>
+                          <button
+                            className="btn-icon danger"
+                            title="Eliminar tarifa"
+                            aria-label="Eliminar tarifa"
+                            onClick={() => {
+                              if (window.confirm(`¿Deseas eliminar la tarifa "${srv.name}"?`)) {
+                                onDeleteService(srv.id);
+                              }
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       {/* Modal de Crear / Editar Tarifa */}
       {isModalOpen && (
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
-          <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="price-modal-title" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div className="brand-icon-box" style={{ width: '36px', height: '36px' }}>
-                  <DollarSign size={20} />
-                </div>
-                <div>
-                  <h3 className="modal-title">
-                    {editingService ? 'Editar Tarifa' : 'Configurar Nueva Tarifa'}
-                  </h3>
-                  <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                    Administra los precios de servicios en Clínica Médica El Rosario
-                  </p>
-                </div>
+              <div>
+                <h2 className="modal-title" id="price-modal-title">
+                  {editingService ? 'Editar tarifa' : 'Nueva tarifa'}
+                </h2>
+                {editingService && <p className="modal-sub num">{editingService.code}</p>}
               </div>
-              <button className="modal-close" onClick={() => setIsModalOpen(false)}>
-                <X size={20} />
+              <button className="btn-icon" onClick={() => setIsModalOpen(false)} aria-label="Cerrar">
+                <X size={18} />
               </button>
             </div>
 
             <form onSubmit={handleModalSubmit}>
               <div className="modal-body">
                 {error && (
-                  <div style={{ 
-                    background: 'rgba(239, 68, 68, 0.15)', 
-                    border: '1px solid rgba(239, 68, 68, 0.3)', 
-                    color: '#f87171', 
-                    padding: '10px 14px', 
-                    borderRadius: 'var(--radius-sm)',
-                    fontSize: '0.84rem',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px'
-                  }}>
+                  <div className="alert alert-danger" role="alert">
                     <AlertCircle size={16} />
                     <span>{error}</span>
                   </div>
@@ -392,77 +309,97 @@ export default function PricesView({
 
                 <div className="form-row">
                   <div className="form-group">
-                    <label className="form-label">Código del Servicio</label>
-                    <input 
-                      type="text" 
-                      className="form-input" 
+                    <label className="form-label" htmlFor="srv-code">Código</label>
+                    <input
+                      id="srv-code"
+                      type="text"
+                      className="form-input num"
                       value={code}
                       onChange={(e) => setCode(e.target.value)}
-                      placeholder="Ej. SRV-CON-01"
+                      placeholder="SRV-CON-01"
                       required
                     />
                   </div>
 
                   <div className="form-group">
-                    <label className="form-label">Categoría Médica</label>
-                    <select 
+                    <label className="form-label" htmlFor="srv-cat">Categoría</label>
+                    <select
+                      id="srv-cat"
                       className="form-select"
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
                     >
-                      <option value="Consulta">Consulta Externa</option>
-                      <option value="Hospitalización">Hospitalización (Día/Cama)</option>
-                      <option value="Cirugía">Cirugía (Mayor/Menor)</option>
-                      <option value="Urgencias">Atención Urgencias</option>
-                      <option value="Estudio">Estudios / Laboratorio</option>
+                      <option value="Consulta">Consulta externa</option>
+                      <option value="Hospitalización">Hospitalización (día/cama)</option>
+                      <option value="Cirugía">Cirugía (mayor/menor)</option>
+                      <option value="Urgencias">Urgencias</option>
+                      <option value="Estudio">Estudios y laboratorio</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="form-group">
-                  <label className="form-label">Nombre del Procedimiento / Servicio *</label>
-                  <input 
-                    type="text" 
-                    className="form-input" 
+                  <label className="form-label" htmlFor="srv-name">Nombre del servicio</label>
+                  <input
+                    id="srv-name"
+                    type="text"
+                    className="form-input"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Ej. Cirugía Programada de Apéndice, Día de Hospitalización Suite..."
+                    placeholder="Apendicectomía laparoscópica"
                     required
                   />
                 </div>
 
-                <div className="form-group">
-                  <label className="form-label">Precio al Público ($ MXN) *</label>
-                  <input 
-                    type="number" 
-                    step="0.01"
-                    className="form-input" 
-                    value={price}
-                    onChange={(e) => setPrice(e.target.value)}
-                    placeholder="500.00"
-                    required
-                  />
+                <div className="form-row">
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="srv-price">Precio al paciente (MXN)</label>
+                    <input
+                      id="srv-price"
+                      type="number"
+                      step="0.01"
+                      className="form-input num"
+                      value={price}
+                      onChange={(e) => setPrice(e.target.value)}
+                      placeholder="500.00"
+                      required
+                    />
+                  </div>
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="srv-fee">Honorario del médico (MXN)</label>
+                    <input
+                      id="srv-fee"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="form-input num"
+                      value={doctorFee}
+                      onChange={(e) => setDoctorFee(e.target.value)}
+                      placeholder="250.00"
+                    />
+                  </div>
                 </div>
+                <p className="form-hint">El honorario es fijo por servicio. Se copia a cada admisión al registrarla, así que cambiarlo no altera semanas anteriores.</p>
 
                 <div className="form-group">
-                  <label className="form-label">Detalles o Alcance del Servicio</label>
-                  <textarea 
-                    className="form-textarea" 
+                  <label className="form-label" htmlFor="srv-desc">Qué incluye</label>
+                  <textarea
+                    id="srv-desc"
+                    className="form-textarea"
                     rows={2}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Ej. Incluye honorarios, derecho de quirófano de 2 horas y estancia en recuperación..."
+                    placeholder="Honorarios, 2 h de quirófano y estancia en recuperación"
                   />
                 </div>
               </div>
 
               <div className="modal-footer">
-                <button type="button" className="btn-secondary" onClick={() => setIsModalOpen(false)}>
+                <button type="button" className="btn" onClick={() => setIsModalOpen(false)}>
                   Cancelar
                 </button>
-                <button type="submit" className="btn-primary">
-                  <Save size={16} />
-                  Guardar Tarifa
+                <button type="submit" className="btn btn-primary">
+                  Guardar tarifa
                 </button>
               </div>
             </form>
