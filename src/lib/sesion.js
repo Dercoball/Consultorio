@@ -14,7 +14,7 @@ export const ROL_LABELS = {
 export const TABS_POR_ROL = {
   admin: ['captura', 'nomina', 'hoja'],
   recepcion: ['captura'],
-  medico: ['nomina', 'hoja'],
+  medico: ['captura', 'nomina', 'hoja'],
 };
 
 export const tabsDe = (user) => TABS_POR_ROL[user?.rol] || [];

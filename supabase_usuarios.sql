@@ -4,8 +4,8 @@
 --
 -- Cada cuenta de Supabase Auth tiene un perfil con su rol:
 --   admin      todo: captura, nómina, hoja diaria, turnos, honorarios
---   recepcion  solo captura (consultas)
---   medico     solo LEE sus folios y turnos (nómina y hoja diaria)
+--   recepcion  solo captura (consultas de cualquier médico)
+--   medico     captura sus propias consultas; LEE su nómina y hoja diaria
 --
 -- El filtro por médico lo hace la base (RLS), no solo la pantalla:
 -- un médico no puede leer los folios de otro aunque use la API.
@@ -76,12 +76,14 @@ CREATE POLICY "Leer honorarios" ON public.honorarios FOR SELECT TO authenticated
 CREATE POLICY "Admin honorarios" ON public.honorarios FOR ALL TO authenticated
     USING ((SELECT public.mi_rol()) = 'admin') WITH CHECK ((SELECT public.mi_rol()) = 'admin');
 
--- Consultas: recepción y administración capturan y corrigen; el médico solo lee las suyas
+-- Consultas: recepción y administración capturan para cualquier médico;
+-- el médico captura, corrige y ve solo las que van a su nombre
 CREATE POLICY "Captura de consultas" ON public.consultas FOR ALL TO authenticated
     USING ((SELECT public.mi_rol()) IN ('admin', 'recepcion'))
     WITH CHECK ((SELECT public.mi_rol()) IN ('admin', 'recepcion'));
-CREATE POLICY "Médico lee sus consultas" ON public.consultas FOR SELECT TO authenticated
-    USING ((SELECT public.mi_rol()) = 'medico' AND doctor_name = (SELECT public.mi_medico()));
+CREATE POLICY "Médico captura las suyas" ON public.consultas FOR ALL TO authenticated
+    USING ((SELECT public.mi_rol()) = 'medico' AND doctor_name = (SELECT public.mi_medico()))
+    WITH CHECK ((SELECT public.mi_rol()) = 'medico' AND doctor_name = (SELECT public.mi_medico()));
 
 -- Nómina (turnos, ajustes, puestos): administración; el médico solo lee lo suyo
 DO $$

@@ -205,6 +205,7 @@ export default function App() {
           <CaptureView
             doctors={doctors}
             honorarios={honorarios}
+            medico={activeUser.rol === 'medico' ? activeUser.doctor_name : null}
             onNotify={addToast}
           />
         )}

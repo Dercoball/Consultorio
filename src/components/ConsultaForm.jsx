@@ -112,7 +112,7 @@ const initialState = (c, today, preset = null) => {
  * Formulario de consulta. Sin `editing` captura una nueva; con `editing`
  * corrige una guardada (la hora original define consulta general o nocturna).
  */
-export default function ConsultaForm({ doctors, honorarios, editing = null, preset = null, banner = '', onSaved, onCancel, onNotify, autoFocus = true }) {
+export default function ConsultaForm({ doctors, honorarios, editing = null, preset = null, banner = '', medicoFijo = null, onSaved, onCancel, onNotify, autoFocus = true }) {
   const today = toISODate(new Date());
   const isEdit = Boolean(editing);
   const eraPendiente = isEdit && esPendiente(editing);
@@ -125,7 +125,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [edad, setEdad] = useState(init.edad);
   const [diagnostico, setDiagnostico] = useState(init.diagnostico);
   const [diagnosticosPrevios, setDiagnosticosPrevios] = useState([]);
-  const [doctorText, setDoctorText] = useState(init.doctorText);
+  // Con medicoFijo (un médico capturando) el registro siempre va a su nombre
+  const [doctorTextLibre, setDoctorText] = useState(init.doctorText);
+  const doctorText = medicoFijo || doctorTextLibre;
   const [visita, setVisita] = useState(init.visita);
   const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
   const [tipoPago, setTipoPago] = useState(init.tipoPago);
@@ -456,11 +458,16 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             Médico
             {doctor && normalize(doctorText) !== normalize(doctor.full_name) && <span className="doctor-match">{doctor.full_name}</span>}
           </label>
-          <Combobox id="cap-medico" inputRef={medicoRef} className={doctorHint ? 'is-invalid' : ''}
-            value={doctorText} onChange={setDoctorText}
-            options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
-            onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
-            onFocus={(e) => e.target.select()} placeholder="Escribe parte del nombre" required />
+          {medicoFijo ? (
+            <input id="cap-medico" ref={medicoRef} className="form-input" value={medicoFijo} readOnly
+              title="Tus registros siempre van a tu nombre" />
+          ) : (
+            <Combobox id="cap-medico" inputRef={medicoRef} className={doctorHint ? 'is-invalid' : ''}
+              value={doctorText} onChange={setDoctorText}
+              options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
+              onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
+              onFocus={(e) => e.target.select()} placeholder="Escribe parte del nombre" required />
+          )}
         </div>
 
         {/* Datos clínicos del paciente: sexo, edad y diagnóstico en su propia franja */}

@@ -4,7 +4,7 @@ import { fetchConsultas, fetchPendientes, deleteConsulta, totalDe, extrasDe, ext
 import { toISODate, addDays, longDate, shortDate, resumenTipos } from '../lib/payroll';
 import ConsultaForm, { TipoLabel, money } from './ConsultaForm';
 
-export default function CaptureView({ doctors, honorarios, onNotify }) {
+export default function CaptureView({ doctors, honorarios, medico = null, onNotify }) {
   const today = toISODate(new Date());
   const [fecha, setFecha] = useState(today);
   const [consultas, setConsultas] = useState([]);
@@ -13,9 +13,11 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
 
   const load = useCallback(async () => {
     const [dia, pend] = await Promise.all([fetchConsultas(fecha, fecha), fetchPendientes()]);
-    setConsultas(dia);
-    setPendientes(pend);
-  }, [fecha]);
+    // La base ya filtra por médico (RLS); esto cubre el modo demo
+    const mio = (c) => !medico || c.doctor_name === medico;
+    setConsultas(dia.filter(mio));
+    setPendientes(pend.filter(mio));
+  }, [fecha, medico]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -49,7 +51,9 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
       <div className="page-head">
         <div>
           <h1 className="page-title">Captura de consultas</h1>
-          <p className="page-summary">Cada registro entra en la nómina semanal del médico.</p>
+          <p className="page-summary">{medico
+            ? 'Tus registros entran en tu nómina semanal. Aquí solo ves los que van a tu nombre.'
+            : 'Cada registro entra en la nómina semanal del médico.'}</p>
         </div>
       </div>
 
@@ -58,6 +62,7 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
         doctors={doctors}
         honorarios={honorarios}
         editing={editing}
+        medicoFijo={medico}
         onSaved={handleSaved}
         onCancel={() => setEditing(null)}
         onNotify={onNotify}
