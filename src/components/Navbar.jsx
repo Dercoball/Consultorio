@@ -1,8 +1,15 @@
 import React, { useRef } from 'react';
-import { Sun, Moon, Database, UserCheck, LogOut, ChevronDown, UserRound } from 'lucide-react';
+import { Sun, Moon, Database, LogOut, ChevronDown, UserRound } from 'lucide-react';
 import logo from '../assets/logo-el-rosario.png';
 
+const TODAS_LAS_TABS = [
+  { id: 'captura', label: 'Captura', key: '1' },
+  { id: 'nomina', label: 'Nómina', key: '2' },
+  { id: 'hoja', label: 'Hoja Diaria', key: '3' },
+];
+
 export default function Navbar({
+  tabs = [],
   activeTab,
   onSelectTab,
   theme = 'light',
@@ -10,20 +17,13 @@ export default function Navbar({
   supabaseConfig,
   onOpenConfig,
   activeUser,
-  onSwitchUser,
   onLogout
 }) {
   const menuRef = useRef(null);
   const closeMenu = () => menuRef.current?.removeAttribute('open');
 
-  const navTabs = [
-    { id: 'captura', label: 'Captura', key: '1' },
-    { id: 'nomina', label: 'Nómina', key: '2' },
-    { id: 'hoja', label: 'Hoja Diaria', key: '3' },
-  ];
-
+  const navTabs = TODAS_LAS_TABS.filter(t => tabs.includes(t.id));
   const isLive = Boolean(supabaseConfig?.isConfigured);
-  const isMedico = activeUser?.role?.includes('Médico');
 
   return (
     <header className="topbar">
@@ -75,21 +75,14 @@ export default function Navbar({
                 <ChevronDown size={14} />
               </summary>
               <div className="user-pop">
-                <div className="user-pop-head">{activeUser.email}</div>
-                <button
-                  className="menu-item"
-                  onClick={() => { closeMenu(); onOpenConfig(); }}
-                >
-                  <Database size={14} />
-                  {isLive ? 'Base de datos en línea' : 'Conectar base de datos'}
-                </button>
-                {onSwitchUser && (
+                <div className="user-pop-head">Usuario: {activeUser.email}</div>
+                {onOpenConfig && (
                   <button
                     className="menu-item"
-                    onClick={() => { closeMenu(); onSwitchUser(); }}
+                    onClick={() => { closeMenu(); onOpenConfig(); }}
                   >
-                    <UserCheck size={14} />
-                    {isMedico ? 'Cambiar a recepción' : 'Cambiar a médico'}
+                    <Database size={14} />
+                    {isLive ? 'Base de datos en línea' : 'Conectar base de datos'}
                   </button>
                 )}
                 <button

@@ -973,6 +973,7 @@ button.room:hover { background: var(--select-wash); }
    ================================================================ */
 .login {
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -983,7 +984,7 @@ button.room:hover { background: var(--select-wash); }
 }
 .login-panel {
   width: 100%;
-  max-width: 400px;
+  max-width: 420px;
   background: var(--sheet);
   border: 1px solid var(--line);
   border-radius: var(--r);
@@ -1008,7 +1009,27 @@ button.room:hover { background: var(--select-wash); }
   gap: 4px 12px;
 }
 .login-contact { font-size: var(--fs-sm); color: var(--ink-2); text-align: center; }
-.login-contact strong { color: var(--ink); font-weight: 600; }
+.login-contact a { color: var(--ink); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.login-contact a:hover { color: var(--pen); text-decoration: underline; }
+/* Campos del acceso a la altura del botón */
+.login-form .form-input { height: 40px; }
+.input-icon.has-action > .form-input { padding-right: 40px; }
+.input-action {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 40px;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  border-radius: 0 var(--r) var(--r) 0;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.input-action:hover { color: var(--ink); }
+.input-action:focus-visible { outline: 2px solid var(--pen); outline-offset: -2px; }
 
 /* ================================================================
    Avisos flotantes
@@ -1070,7 +1091,12 @@ button.room:hover { background: var(--select-wash); }
   .topbar-actions { gap: 6px; }
   .workspace { padding: 14px 12px 40px; }
   .form-row { grid-template-columns: 1fr; }
+  .login { justify-content: flex-start; padding: 8vh 12px 24px; }
   .login-panel { padding: 24px 20px; }
+  .login-brand .logo-plate img { height: 56px; }
+  /* 16 px evita que iPhone haga zoom al enfocar el campo */
+  .login-form .form-input { height: 44px; font-size: 16px; }
+  .login-form .btn-lg { height: 44px; font-size: var(--fs-lg); }
   .history-item { grid-template-columns: 1fr; gap: 2px; }
   .modal-overlay { padding: 0; }
   .modal { border-radius: 0; min-height: 100vh; }

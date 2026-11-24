@@ -131,7 +131,7 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
 /* ---------------------------------------------------------------
    Total editable: guarda la diferencia como ajuste con motivo
    --------------------------------------------------------------- */
-function TotalEditable({ doctor, onSave, onRemove }) {
+function TotalEditable({ doctor, onSave, onRemove, readOnly = false }) {
   const [editing, setEditing] = useState(false);
   const [valor, setValor] = useState(String(doctor.total));
   const [motivo, setMotivo] = useState(doctor.ajusteMotivo || '');
@@ -193,7 +193,7 @@ function TotalEditable({ doctor, onSave, onRemove }) {
           <div className="sheet-adjust-row">
             <span>
               Ajuste{doctor.ajusteMotivo && <span className="muted">: {doctor.ajusteMotivo}</span>}
-              <button type="button" className="link-btn" onClick={onRemove}>quitar</button>
+              {!readOnly && <button type="button" className="link-btn" onClick={onRemove}>quitar</button>}
             </span>
             <span className="num">{doctor.ajuste > 0 ? '+' : ''}{money(doctor.ajuste)}</span>
           </div>
@@ -202,9 +202,11 @@ function TotalEditable({ doctor, onSave, onRemove }) {
       <div className="sheet-total">
         <span>Total</span>
         <strong className="num">{money(doctor.total)}</strong>
-        <button type="button" className="btn-icon bordered" onClick={open} aria-label="Editar total final" title="Editar total final">
-          <Pencil size={14} />
-        </button>
+        {!readOnly && (
+          <button type="button" className="btn-icon bordered" onClick={open} aria-label="Editar total final" title="Editar total final">
+            <Pencil size={14} />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -228,7 +230,7 @@ const PRESET_SECCION = {
 /* ---------------------------------------------------------------
    Vista previa de la nómina de un médico (mismo formato que el Excel)
    --------------------------------------------------------------- */
-function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditTurno, onDeleteTurno, onAdd, onSaveTotal, onRemoveAjuste }) {
+function NominaSheet({ doctor, monday, readOnly = false, onEditConsulta, onDeleteConsulta, onEditTurno, onDeleteTurno, onAdd, onSaveTotal, onRemoveAjuste }) {
   return (
     <div className="sheet">
       <div className="sheet-head">
@@ -251,10 +253,12 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
           <section key={sec.clave} className="sheet-section">
             <div className="sheet-section-head">
               <h4 className="sheet-section-title">{sec.titulo}</h4>
-              <button type="button" className="btn btn-sm sheet-add" onClick={() => onAdd(sec.clave)}>
-                <Plus size={14} />
-                {AGREGAR_LABELS[sec.clave]}
-              </button>
+              {!readOnly && (
+                <button type="button" className="btn btn-sm sheet-add" onClick={() => onAdd(sec.clave)}>
+                  <Plus size={14} />
+                  {AGREGAR_LABELS[sec.clave]}
+                </button>
+              )}
             </div>
             <div className="table-scroll">
               <table className="data-table sheet-table">
@@ -265,12 +269,12 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
                     {esTurno ? <th>Guardia</th> : <th>Nombre</th>}
                     {!esTurno && <th>{sec.clave === 'cirugias' ? 'Cirugía' : 'Servicio'}</th>}
                     <th className="right">Honorarios</th>
-                    <th><span className="sr-only">Acciones</span></th>
+                    {!readOnly && <th><span className="sr-only">Acciones</span></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {lineas.length === 0 ? (
-                    <tr><td colSpan={esTurno ? 5 : 6} className="muted sheet-empty">Sin registros</td></tr>
+                    <tr><td colSpan={(esTurno ? 5 : 6) - (readOnly ? 1 : 0)} className="muted sheet-empty">Sin registros</td></tr>
                   ) : lineas.map((l, i) => (
                     <tr key={`${l.ref.id}-${i}`} className="row">
                       <td className="shrink num sh-fecha">{ddmmyy(l.fecha)}</td>
@@ -290,7 +294,7 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
                         </>
                       )}
                       <td className={`right cell-money sh-monto ${l.monto ? '' : 'fee-missing'}`}>{money(l.monto)}</td>
-                      <td className="shrink right sh-acc">
+                      {!readOnly && <td className="shrink right sh-acc">
                         <div className="cell-actions">
                           {esTurno ? (
                             <>
@@ -304,7 +308,7 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
                             </>
                           )}
                         </div>
-                      </td>
+                      </td>}
                     </tr>
                   ))}
                 </tbody>
@@ -312,7 +316,7 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
                   <tr>
                     <td colSpan={esTurno ? 3 : 4} className="total-label">Subtotal</td>
                     <td className="total-value">{money(doctor.subtotales[sec.clave])}</td>
-                    <td />
+                    {!readOnly && <td />}
                   </tr>
                 </tfoot>
               </table>
@@ -321,7 +325,7 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
         );
       })}
 
-      <TotalEditable key={`${doctor.name}-${doctor.total}`} doctor={doctor} onSave={onSaveTotal} onRemove={onRemoveAjuste} />
+      <TotalEditable key={`${doctor.name}-${doctor.total}`} doctor={doctor} readOnly={readOnly} onSave={onSaveTotal} onRemove={onRemoveAjuste} />
     </div>
   );
 }
@@ -333,12 +337,14 @@ export default function PayrollView({
   doctors,
   honorarios,
   activeUser,
+  medico = null, // nombre del médico con sesión: solo ve su nómina, sin editar
   onCreateDoctor,
   onUpdateDoctor,
   onSaveHonorarios,
   onNotify,
 }) {
-  const [section, setSection] = useState('corte'); // 'corte' | 'turnos' | 'medicos' | 'honorarios'
+  const [selectedSection, setSection] = useState('corte'); // 'corte' | 'turnos' | 'medicos' | 'honorarios'
+  const section = medico ? 'corte' : selectedSection;
   const [monday, setMonday] = useState(() => mondayOf(toISODate(new Date())));
   const [consultas, setConsultas] = useState([]);
   const [turnos, setTurnos] = useState([]);
@@ -366,11 +372,13 @@ export default function PayrollView({
   const loadWeek = useCallback(async () => {
     const { start, end } = weekRange(monday);
     const [c, t, a, r] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end), fetchAjustes(start), fetchRoles(start)]);
-    setConsultas(c);
-    setTurnos(t);
-    setAjustes(a);
-    setRoles(r);
-  }, [monday]);
+    // La base ya filtra por médico (RLS); esto cubre el modo demo
+    const mio = (x) => !medico || x.doctor_name === medico;
+    setConsultas(c.filter(mio));
+    setTurnos(t.filter(mio));
+    setAjustes(a.filter(mio));
+    setRoles(r.filter(mio));
+  }, [monday, medico]);
 
   useEffect(() => { loadWeek(); }, [loadWeek]);
 
@@ -516,16 +524,20 @@ export default function PayrollView({
     <div>
       <div className="page-head">
         <div>
-          <h1 className="page-title">Nómina de médicos</h1>
-          <p className="page-summary">Honorarios por consultas, ingresos, procedimientos y turnos, de lunes a domingo.</p>
+          <h1 className="page-title">{medico ? 'Mi nómina' : 'Nómina de médicos'}</h1>
+          <p className="page-summary">
+            {medico
+              ? 'Tus honorarios por consultas, ingresos, procedimientos y turnos, de lunes a domingo, según los folios que tienes asignados.'
+              : 'Honorarios por consultas, ingresos, procedimientos y turnos, de lunes a domingo.'}
+          </p>
         </div>
-        <nav className="subtabs" aria-label="Secciones de nómina">
+        {!medico && <nav className="subtabs" aria-label="Secciones de nómina">
           {[['corte', 'Corte semanal'], ['turnos', 'Turnos'], ['medicos', 'Médicos'], ['honorarios', 'Honorarios']].map(([k, label]) => (
             <button key={k} className={`subtab ${section === k ? 'active' : ''}`} onClick={() => setSection(k)}>
               {label}{k === 'medicos' && <span className="muted num"> {doctors.length}</span>}
             </button>
           ))}
-        </nav>
+        </nav>}
       </div>
 
       {section === 'corte' && (
@@ -547,7 +559,7 @@ export default function PayrollView({
             )}
           </div>
 
-          {missingTotal > 0 && (
+          {missingTotal > 0 && !medico && (
             <div className="alert alert-danger payroll-alert" role="note">
               <AlertTriangle size={16} />
               <div>
@@ -561,7 +573,9 @@ export default function PayrollView({
             <section className="panel">
               <div className="empty">
                 <strong>Sin registros en esta semana</strong>
-                Aquí aparecen las consultas capturadas y los turnos registrados.
+                {medico
+                  ? 'Aquí aparecen los folios y turnos que recepción te asigne.'
+                  : 'Aquí aparecen las consultas capturadas y los turnos registrados.'}
               </div>
             </section>
           ) : (
@@ -575,6 +589,9 @@ export default function PayrollView({
                         {doc.resumen || 'Sin registros'}
                         {!doc.inCatalog && <span className="not-in-catalog">. No está en el catálogo de médicos</span>}
                       </p>
+                      {medico ? (
+                        doc.rolNombre && <p className="muted">Puesto: {doc.rolNombre}</p>
+                      ) : (
                       <fieldset className="rol-picker">
                         <legend className="sr-only">Puesto de {doc.name} esta semana</legend>
                         {ROLES_TURNO.map(r => (
@@ -585,6 +602,7 @@ export default function PayrollView({
                           </label>
                         ))}
                       </fieldset>
+                      )}
                       {doc.guardias.length > 0 && (
                         <ul className="guardia-chips" aria-label="Guardias de la semana">
                           {doc.guardias.map(g => (
@@ -789,7 +807,7 @@ export default function PayrollView({
             <div className="modal-header">
               <div>
                 <h2 className="modal-title" id="preview-title">Nómina de {previewDoctor.name}</h2>
-                <p className="modal-sub">Semana del {weekLabel(monday)}. Corrige lo necesario antes de descargar.</p>
+                <p className="modal-sub">Semana del {weekLabel(monday)}.{medico ? ' Si algo no coincide, avisa a administración.' : ' Corrige lo necesario antes de descargar.'}</p>
               </div>
               <button className="btn-icon" onClick={() => setPreviewName(null)} aria-label="Cerrar"><X size={18} /></button>
             </div>
@@ -797,6 +815,7 @@ export default function PayrollView({
               <NominaSheet
                 doctor={previewDoctor}
                 monday={monday}
+                readOnly={Boolean(medico)}
                 onEditConsulta={setEditConsultaId}
                 onDeleteConsulta={handleDeleteConsulta}
                 onAdd={setAdding}
@@ -818,7 +837,7 @@ export default function PayrollView({
       )}
 
       {/* Agregar un registro a un apartado desde la vista previa */}
-      {previewDoctor && adding && (
+      {previewDoctor && adding && !medico && (
         <div className="modal-overlay modal-top" onClick={() => setAdding(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`${AGREGAR_LABELS[adding]} a ${previewDoctor.name}`} onClick={(e) => e.stopPropagation()}>
             {adding === 'turnos' ? (
@@ -849,7 +868,7 @@ export default function PayrollView({
       )}
 
       {/* Edición de un registro de consulta */}
-      {editConsulta && (
+      {editConsulta && !medico && (
         <div className="modal-overlay modal-top" onClick={() => setEditConsultaId(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`Editar folio ${editConsulta.folio}`} onClick={(e) => e.stopPropagation()}>
             <ConsultaForm
@@ -866,7 +885,7 @@ export default function PayrollView({
       )}
 
       {/* Edición de un turno */}
-      {editTurno && (
+      {editTurno && !medico && (
         <div className="modal-overlay modal-top" onClick={() => setEditTurnoId(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label="Editar turno" onClick={(e) => e.stopPropagation()}>
             <TurnoForm

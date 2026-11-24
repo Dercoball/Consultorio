@@ -15,6 +15,7 @@ import {
   updateDoctor
 } from './lib/supabase';
 import { fetchHonorarios, saveHonorarios } from './lib/consultas';
+import { tabsDe, usuarioDeSesion } from './lib/sesion';
 
 export default function App() {
   // Tema
@@ -34,33 +35,31 @@ export default function App() {
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
-  // Sesión. Con Supabase configurado, el usuario sale de Supabase Auth (no hay usuario por defecto).
+  // Sesión. Con Supabase configurado, el usuario sale de Supabase Auth y de su perfil (rol).
   const [activeUser, setActiveUser] = useState(() => {
     if (getSupabaseConfig().isConfigured) return null;
-    const saved = localStorage.getItem('elrosario_user') || localStorage.getItem('saludnova_user');
-    return saved ? JSON.parse(saved) : {
-      id: 'user-recepcion-1',
-      name: 'Valeria Cordero',
-      email: 'recepcion@medicaelrosario.com',
-      role: 'Recepción y Admisión',
-      specialty: 'Administración'
-    };
+    const saved = JSON.parse(localStorage.getItem('elrosario_user') || 'null');
+    return saved?.rol ? saved : null;
   });
 
-  // Pantallas: 'captura' | 'nomina' | 'hoja'
-  const [activeTab, setActiveTab] = useState('captura');
+  // Pantallas: 'captura' | 'nomina' | 'hoja', según el rol
+  const allowedTabs = tabsDe(activeUser);
+  const [selectedTab, setSelectedTab] = useState('captura');
+  const activeTab = allowedTabs.includes(selectedTab) ? selectedTab : allowedTabs[0];
+  const allowedKey = allowedTabs.join(',');
 
-  // Alt+1 Captura, Alt+2 Nómina, Alt+3 Hoja diaria
+  // Alt+1 Captura, Alt+2 Nómina, Alt+3 Hoja diaria (solo las del rol)
   useEffect(() => {
+    const porTecla = { 1: 'captura', 2: 'nomina', 3: 'hoja' };
+    const permitidas = allowedKey.split(',');
     const onKey = (e) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
-      if (e.key === '1') { e.preventDefault(); setActiveTab('captura'); }
-      if (e.key === '2') { e.preventDefault(); setActiveTab('nomina'); }
-      if (e.key === '3') { e.preventDefault(); setActiveTab('hoja'); }
+      const tab = porTecla[e.key];
+      if (tab && permitidas.includes(tab)) { e.preventDefault(); setSelectedTab(tab); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [allowedKey]);
 
   // Catálogos
   const [doctors, setDoctors] = useState([]);
@@ -77,23 +76,18 @@ export default function App() {
       setAuthChecked(true);
       return undefined;
     }
-    const toUser = (u) => ({
-      id: u.id,
-      name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Personal',
-      email: u.email,
-      role: 'Personal autorizado',
-      specialty: '',
-    });
     let cancelled = false;
-    client.auth.getSession().then(({ data }) => {
+    client.auth.getSession().then(async ({ data }) => {
+      const user = await usuarioDeSesion(data?.session?.user);
       if (cancelled) return;
-      const u = data?.session?.user;
-      setActiveUser(u ? toUser(u) : null);
-      if (!u) localStorage.removeItem('elrosario_user');
+      // Sesión sin perfil (cuenta sin rol): cerrarla
+      if (data?.session && !user) client.auth.signOut();
+      setActiveUser(user);
       setAuthChecked(true);
     });
-    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
-      setActiveUser(session?.user ? toUser(session.user) : null);
+    // El inicio de sesión lo maneja LoginView; aquí solo el cierre (expiración u otra pestaña)
+    const { data: sub } = client.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') setActiveUser(null);
     });
     return () => {
       cancelled = true;
@@ -122,9 +116,11 @@ export default function App() {
     }
   }, [addToast]);
 
+  // Los catálogos se leen con la sesión iniciada (la base no los muestra sin sesión)
+  const userId = activeUser?.id;
   useEffect(() => {
-    loadCatalogs();
-  }, [loadCatalogs]);
+    if (userId) loadCatalogs();
+  }, [loadCatalogs, userId]);
 
   const handleSaveConfig = (url, key) => {
     saveSupabaseConfig(url, key);
@@ -170,19 +166,10 @@ export default function App() {
   };
 
   // Sesión
-  const handleSwitchUser = () => {
-    const toRecepcion = activeUser.role.includes('Médico');
-    const newUser = toRecepcion
-      ? { id: 'user-recepcion-1', name: 'Valeria Cordero', email: 'recepcion@medicaelrosario.com', role: 'Recepción y Admisión', specialty: 'Administración' }
-      : { id: 'user-medico-1', name: 'Dr. Ernesto Palma', email: 'dr.palma@medicaelrosario.com', role: 'Médico Cirujano', specialty: 'Cirugía General' };
-    setActiveUser(newUser);
-    localStorage.setItem('elrosario_user', JSON.stringify(newUser));
-    addToast(toRecepcion ? 'Cambiado a vista de Recepción.' : 'Cambiado a vista de Médico.');
-  };
-
   const handleLogout = () => {
     if (supabaseConfig.isConfigured) getClient()?.auth.signOut();
     setActiveUser(null);
+    setDoctors([]);
     localStorage.removeItem('elrosario_user');
     addToast('Sesión cerrada.');
   };
@@ -202,14 +189,14 @@ export default function App() {
   return (
     <div className="app-shell">
       <Navbar
+        tabs={allowedTabs}
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={setSelectedTab}
         theme={theme}
         onToggleTheme={toggleTheme}
         supabaseConfig={supabaseConfig}
-        onOpenConfig={() => setIsConfigModalOpen(true)}
+        onOpenConfig={activeUser.rol === 'admin' ? () => setIsConfigModalOpen(true) : null}
         activeUser={activeUser}
-        onSwitchUser={supabaseConfig.isConfigured ? null : handleSwitchUser}
         onLogout={handleLogout}
       />
 
@@ -227,6 +214,7 @@ export default function App() {
             doctors={doctors}
             honorarios={honorarios}
             activeUser={activeUser}
+            medico={activeUser.rol === 'medico' ? activeUser.doctor_name : null}
             onCreateDoctor={handleCreateDoctor}
             onUpdateDoctor={handleUpdateDoctor}
             onSaveHonorarios={handleSaveHonorarios}
@@ -234,7 +222,14 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'hoja' && <HojaDiariaView doctors={doctors} honorarios={honorarios} onNotify={addToast} />}
+        {activeTab === 'hoja' && (
+          <HojaDiariaView
+            doctors={doctors}
+            honorarios={honorarios}
+            medico={activeUser.rol === 'medico' ? activeUser.doctor_name : null}
+            onNotify={addToast}
+          />
+        )}
       </main>
 
       {isConfigModalOpen && (

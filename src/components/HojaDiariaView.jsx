@@ -76,11 +76,14 @@ function HojaTabla({ rows, medico, onEdit, onDelete }) {
  * observaciones se llenan solas cuando hubo procedimiento u hospitalización;
  * si no, quedan en blanco. Cada registro se puede editar.
  */
-export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
+export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesion = null, onNotify }) {
   const today = toISODate(new Date());
   const thisMonday = mondayOf(today);
   const [monday, setMonday] = useState(thisMonday);
-  const [medico, setMedico] = useState('');
+  // Un médico con sesión solo ve sus folios y no edita
+  const [medicoElegido, setMedico] = useState('');
+  const medico = medicoSesion || medicoElegido;
+  const puedeEditar = !medicoSesion;
   const [consultas, setConsultas] = useState([]);
   const [preview, setPreview] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -88,8 +91,10 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
 
   const load = useCallback(async () => {
     const { start, end } = weekRange(monday);
-    setConsultas(await fetchConsultas(start, end));
-  }, [monday]);
+    const rows = await fetchConsultas(start, end);
+    // La base ya filtra por médico (RLS); esto cubre el modo demo
+    setConsultas(medicoSesion ? rows.filter(c => c.doctor_name === medicoSesion) : rows);
+  }, [monday, medicoSesion]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -136,7 +141,7 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
     <div className="hoja-diaria">
       <div className="page-head">
         <div>
-          <h1 className="page-title">Hoja diaria</h1>
+          <h1 className="page-title">{medicoSesion ? 'Mi hoja diaria' : 'Hoja diaria'}</h1>
           <p className="page-summary">Consulta externa de la semana con el formato de la clínica, solo los días con folios. Las observaciones se llenan solas con hospitalización, cirugía y procedimientos.</p>
         </div>
         <div className="page-actions no-print">
@@ -169,23 +174,23 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
           <h2 className="week-title">Semana del {weekLabel(monday)}{medico && <span className="print-only">, {medico}</span>}</h2>
           <p className="muted">{conteo(rows)}</p>
         </div>
-        <div className="no-print">
+        {puedeEditar && <div className="no-print">
           <label className="sr-only" htmlFor="hoja-medico">Médico</label>
           <select id="hoja-medico" className="form-select sm" value={medico} onChange={(e) => setMedico(e.target.value)}>
             <option value="">Todos los médicos</option>
             {medicos.map(m => <option key={m} value={m}>{m}</option>)}
           </select>
-        </div>
+        </div>}
       </div>
 
       <section className="panel">
         {rows.length === 0 ? (
           <div className="empty">
-            <strong>{medico ? `Sin folios de ${medico} esta semana` : 'Sin registros esta semana'}</strong>
-            Los registros de Captura aparecen aquí, ordenados por fecha.
+            <strong>{medicoSesion ? 'Sin folios asignados esta semana' : medico ? `Sin folios de ${medico} esta semana` : 'Sin registros esta semana'}</strong>
+            {medicoSesion ? 'Aquí aparecen los folios que recepción te asigne, ordenados por fecha.' : 'Los registros de Captura aparecen aquí, ordenados por fecha.'}
           </div>
         ) : (
-          <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={handleDelete} />
+          <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={handleDelete} />
         )}
       </section>
 
@@ -196,7 +201,7 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
             <div className="modal-header no-print">
               <div>
                 <h2 className="modal-title" id="hoja-preview-title">Vista previa de la hoja diaria</h2>
-                <p className="modal-sub">Revisa y corrige los datos antes de imprimir.</p>
+                <p className="modal-sub">{puedeEditar ? 'Revisa y corrige los datos antes de imprimir.' : 'Revisa tus folios antes de imprimir.'}</p>
               </div>
               <button className="btn-icon" onClick={() => setPreview(false)} aria-label="Cerrar"><X size={18} /></button>
             </div>
@@ -215,7 +220,7 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
                 </div>
                 {rows.length === 0
                   ? <p className="muted">Sin registros.</p>
-                  : <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={handleDelete} />}
+                  : <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={handleDelete} />}
               </div>
             </div>
             <div className="modal-footer no-print">
@@ -234,7 +239,7 @@ export default function HojaDiariaView({ doctors, honorarios, onNotify }) {
       )}
 
       {/* Edición de un registro */}
-      {editing && (
+      {editing && puedeEditar && (
         <div className="modal-overlay modal-top" onClick={() => setEditing(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`Editar folio ${editing.folio}`} onClick={(e) => e.stopPropagation()}>
             <ConsultaForm

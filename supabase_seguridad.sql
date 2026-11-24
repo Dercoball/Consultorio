@@ -1,4 +1,8 @@
 -- ================================================================
+-- OBSOLETO: reemplazado por supabase_usuarios.sql (roles por usuario).
+-- NO lo vuelvas a correr: daría a recepción y a los médicos acceso
+-- total a todas las tablas.
+-- ================================================================
 -- SEGURIDAD: SOLO PERSONAL CON SESIÓN INICIADA
 -- Clínica Médica El Rosario
 --
