@@ -6,6 +6,7 @@ import {
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
+import Combobox from './Combobox';
 
 export const money = (n) => {
   const v = Number(n || 0);
@@ -347,8 +348,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       else if (alt && key === 'f') { e.preventDefault(); toggleSinFolio(); }
       else if (alt && key === 'e') { e.preventDefault(); save('pendiente'); }
       else if (e.key === 'F2') { e.preventDefault(); focusFolio(); }
-      else if (e.key === 'Escape' && formRef.current?.contains(document.activeElement) && document.activeElement !== medicoRef.current) {
-        // en Médico, Esc solo cierra la lista de sugerencias
+      else if (e.key === 'Escape' && formRef.current?.contains(document.activeElement)) {
+        // con una lista de sugerencias abierta, Esc solo la cierra (Combobox detiene el evento)
         e.preventDefault();
         if (isEdit || preset) onCancel?.();
         else { resetForm(); focusFolio(); }
@@ -455,13 +456,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             Médico
             {doctor && normalize(doctorText) !== normalize(doctor.full_name) && <span className="doctor-match">{doctor.full_name}</span>}
           </label>
-          <input id="cap-medico" ref={medicoRef} className={`form-input ${doctorHint ? 'is-invalid' : ''}`} list="cap-medicos"
-            value={doctorText} onChange={(e) => setDoctorText(e.target.value)}
+          <Combobox id="cap-medico" inputRef={medicoRef} className={doctorHint ? 'is-invalid' : ''}
+            value={doctorText} onChange={setDoctorText}
+            options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
             onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
-            onFocus={(e) => e.target.select()} placeholder="Escribe parte del nombre" autoComplete="off" required />
-          <datalist id="cap-medicos">
-            {activeDoctors.map(d => <option key={d.id} value={d.full_name}>{d.specialty}</option>)}
-          </datalist>
+            onFocus={(e) => e.target.select()} placeholder="Escribe parte del nombre" required />
         </div>
 
         {/* Datos clínicos del paciente: sexo, edad y diagnóstico en su propia franja */}
@@ -492,12 +491,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
               Diagnóstico
               <span className="auto-note">varios, separados con +</span>
             </label>
-            <input id="cap-diagnostico" ref={diagnosticoRef} className="form-input diagnostico-input" value={diagnostico}
-              onChange={(e) => setDiagnostico(e.target.value.toUpperCase())} autoComplete="off"
-              list="cap-diagnosticos" placeholder="Ej. FARINGOAMIGDALITIS" />
-            <datalist id="cap-diagnosticos">
-              {diagnosticosPrevios.map(d => <option key={d} value={d} />)}
-            </datalist>
+            <Combobox id="cap-diagnostico" inputRef={diagnosticoRef} className="diagnostico-input" value={diagnostico}
+              onChange={(v) => setDiagnostico(v.toUpperCase())} separator="+"
+              options={diagnosticosPrevios.map(d => ({ value: d }))} placeholder="Ej. FARINGOAMIGDALITIS" />
           </div>
         </div>
 

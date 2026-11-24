@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import Combobox from './Combobox';
 import { ChevronLeft, ChevronRight, Download, AlertTriangle, Plus, Eye, Pencil, Trash2, X, AlertCircle } from 'lucide-react';
 import {
   mondayOf, addDays, toISODate, weekRange, weekLabel, shortDate, ddmmyy,
@@ -79,13 +80,11 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="tur-medico">Médico</label>
-          <input id="tur-medico" className={`form-input ${doctorText.trim() && !doctor ? 'is-invalid' : ''}`} list="tur-medicos"
-            value={doctorText} onChange={(e) => setDoctorText(e.target.value)}
+          <Combobox id="tur-medico" className={doctorText.trim() && !doctor ? 'is-invalid' : ''}
+            value={doctorText} onChange={setDoctorText}
+            options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
             onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
-            placeholder="Escribe parte del nombre" autoComplete="off" autoFocus={!editing} />
-          <datalist id="tur-medicos">
-            {activeDoctors.map(d => <option key={d.id} value={d.full_name} />)}
-          </datalist>
+            placeholder="Escribe parte del nombre" autoFocus={!editing} />
         </div>
         <fieldset className="turno-rol">
           <legend className="form-label">Médico</legend>
