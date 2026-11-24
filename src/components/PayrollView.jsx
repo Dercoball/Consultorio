@@ -6,6 +6,7 @@ import {
 } from '../lib/payroll';
 import {
   fetchConsultas, fetchTurnos, createTurno, updateTurno, deleteTurno,
+  fetchAjustes, saveAjuste, deleteAjuste,
   TURNOS, turnoInfo, turnoEnDiaTabulador, DIAS_24H_LABEL,
   TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
 } from '../lib/consultas';
@@ -104,9 +105,91 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, onSaved,
 }
 
 /* ---------------------------------------------------------------
+   Total editable: guarda la diferencia como ajuste con motivo
+   --------------------------------------------------------------- */
+function TotalEditable({ doctor, onSave, onRemove }) {
+  const [editing, setEditing] = useState(false);
+  const [valor, setValor] = useState(String(doctor.total));
+  const [motivo, setMotivo] = useState(doctor.ajusteMotivo || '');
+  const [error, setError] = useState('');
+
+  const open = () => {
+    setValor(String(doctor.total));
+    setMotivo(doctor.ajusteMotivo || '');
+    setError('');
+    setEditing(true);
+  };
+
+  const save = async (e) => {
+    e?.preventDefault();
+    if (valor === '' || Number.isNaN(Number(valor)) || Number(valor) < 0) { setError('Escribe un total válido, mayor o igual a 0.'); return; }
+    const res = await onSave(Number(valor), motivo);
+    if (res?.success) setEditing(false);
+    else setError(res?.error || 'No se pudo guardar el total.');
+  };
+
+  const diferencia = Number(valor) - doctor.totalCalculado;
+
+  if (editing) {
+    return (
+      <form className="sheet-total total-edit" onSubmit={save}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEditing(false); } }}>
+        <div className="total-edit-fields">
+          <div className="form-group">
+            <label className="form-label" htmlFor="total-final">Total final (MXN)</label>
+            <input id="total-final" type="number" min="0" step="0.01" className="form-input num total-input" value={valor}
+              onChange={(e) => setValor(e.target.value)} onFocus={(e) => e.target.select()} autoFocus />
+          </div>
+          <div className="form-group grow">
+            <label className="form-label" htmlFor="total-motivo">Motivo del ajuste</label>
+            <input id="total-motivo" className="form-input" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej. bono, descuento por anticipo, redondeo" />
+          </div>
+        </div>
+        <p className="form-hint">
+          Calculado: <span className="num">{money(doctor.totalCalculado)}</span>.
+          {!Number.isNaN(diferencia) && diferencia !== 0 && <> Ajuste: <strong className="num">{diferencia > 0 ? '+' : ''}{money(diferencia)}</strong>.</>}
+          {error && <span className="form-error"> {error}</span>}
+        </p>
+        <div className="total-edit-actions">
+          <button type="button" className="btn" onClick={() => setEditing(false)}>Cancelar</button>
+          <button type="submit" className="btn btn-primary">Guardar total</button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <div className="sheet-total-block">
+      {doctor.ajuste !== 0 && (
+        <>
+          <div className="sheet-adjust-row">
+            <span>Total calculado</span>
+            <span className="num">{money(doctor.totalCalculado)}</span>
+          </div>
+          <div className="sheet-adjust-row">
+            <span>
+              Ajuste{doctor.ajusteMotivo && <span className="muted">: {doctor.ajusteMotivo}</span>}
+              <button type="button" className="link-btn" onClick={onRemove}>quitar</button>
+            </span>
+            <span className="num">{doctor.ajuste > 0 ? '+' : ''}{money(doctor.ajuste)}</span>
+          </div>
+        </>
+      )}
+      <div className="sheet-total">
+        <span>Total</span>
+        <strong className="num">{money(doctor.total)}</strong>
+        <button type="button" className="btn-icon bordered" onClick={open} aria-label="Editar total final" title="Editar total final">
+          <Pencil size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------
    Vista previa de la nómina de un médico (mismo formato que el Excel)
    --------------------------------------------------------------- */
-function NominaSheet({ doctor, monday, onEditConsulta, onEditTurno, onDeleteTurno }) {
+function NominaSheet({ doctor, monday, onEditConsulta, onEditTurno, onDeleteTurno, onSaveTotal, onRemoveAjuste }) {
   return (
     <div className="sheet">
       <div className="sheet-head">
@@ -190,10 +273,7 @@ function NominaSheet({ doctor, monday, onEditConsulta, onEditTurno, onDeleteTurn
         );
       })}
 
-      <div className="sheet-total">
-        <span>Total</span>
-        <strong className="num">{money(doctor.total)}</strong>
-      </div>
+      <TotalEditable key={`${doctor.name}-${doctor.total}`} doctor={doctor} onSave={onSaveTotal} onRemove={onRemoveAjuste} />
     </div>
   );
 }
@@ -214,6 +294,7 @@ export default function PayrollView({
   const [monday, setMonday] = useState(() => mondayOf(toISODate(new Date())));
   const [consultas, setConsultas] = useState([]);
   const [turnos, setTurnos] = useState([]);
+  const [ajustes, setAjustes] = useState([]);
   const [downloading, setDownloading] = useState(null);
 
   // Vista previa y edición
@@ -234,15 +315,16 @@ export default function PayrollView({
 
   const loadWeek = useCallback(async () => {
     const { start, end } = weekRange(monday);
-    const [c, t] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end)]);
+    const [c, t, a] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end), fetchAjustes(start)]);
     setConsultas(c);
     setTurnos(t);
+    setAjustes(a);
   }, [monday]);
 
   useEffect(() => { loadWeek(); }, [loadWeek]);
 
   const thisMonday = mondayOf(toISODate(new Date()));
-  const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors);
+  const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors, ajustes);
   const missingTotal = payroll.doctors.reduce((s, d) => s + d.missingFees, 0);
   const previewDoctor = payroll.doctors.find(d => d.name === previewName) || null;
   const editConsulta = consultas.find(c => c.id === editConsultaId) || null;
@@ -251,7 +333,11 @@ export default function PayrollView({
   // Esc cierra la vista previa cuando no hay una edición abierta
   useEffect(() => {
     if (!previewName || editConsultaId || editTurnoId) return undefined;
-    const onKey = (e) => { if (e.key === 'Escape') setPreviewName(null); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.activeElement?.closest?.('.total-edit')) return;
+      setPreviewName(null);
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [previewName, editConsultaId, editTurnoId]);
@@ -281,6 +367,24 @@ export default function PayrollView({
       onNotify?.('No se pudieron generar todos los Excel.', 'error');
     }
     setDownloading(null);
+  };
+
+  const handleSaveTotal = async (doctor, totalNuevo, motivo) => {
+    const monto = Math.round((totalNuevo - doctor.totalCalculado) * 100) / 100;
+    const res = monto === 0
+      ? await deleteAjuste({ semana: monday, doctor_name: doctor.name })
+      : await saveAjuste({ semana: monday, doctor_name: doctor.name, monto, motivo });
+    if (res.success) {
+      onNotify?.(monto === 0 ? 'Total sin ajuste.' : `Total de ${doctor.name} ajustado a ${money(totalNuevo)}.`);
+      loadWeek();
+    }
+    return res;
+  };
+
+  const handleRemoveAjuste = async (doctor) => {
+    const res = await deleteAjuste({ semana: monday, doctor_name: doctor.name });
+    if (res.success) { onNotify?.('Ajuste quitado.'); loadWeek(); }
+    else onNotify?.(res.error || 'No se pudo quitar el ajuste.', 'error');
   };
 
   const handleDeleteTurno = async (id) => {
@@ -401,6 +505,9 @@ export default function PayrollView({
                     <span className="doctor-total">
                       <span className="muted">Total</span>
                       <strong className="num">{money(doc.total)}</strong>
+                      {doc.ajuste !== 0 && (
+                        <span className="adjust-note num">con ajuste de {doc.ajuste > 0 ? '+' : ''}{money(doc.ajuste)}</span>
+                      )}
                     </span>
                   </div>
                   <dl className="subtotals">
@@ -592,6 +699,8 @@ export default function PayrollView({
                 onEditConsulta={setEditConsultaId}
                 onEditTurno={setEditTurnoId}
                 onDeleteTurno={handleDeleteTurno}
+                onSaveTotal={(total, motivo) => handleSaveTotal(previewDoctor, total, motivo)}
+                onRemoveAjuste={() => handleRemoveAjuste(previewDoctor)}
               />
             </div>
             <div className="modal-footer">

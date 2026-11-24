@@ -1607,3 +1607,32 @@ kbd {
 @media (max-width: 600px) {
   .capture-grid .capture-total { grid-column: 1 / -1; }
 }
+
+/* Total final editable (ajuste de nómina) */
+.sheet-total-block { display: flex; flex-direction: column; }
+.sheet-total-block .sheet-total { gap: 12px; align-items: center; }
+.sheet-adjust-row {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 16px;
+  padding: 2px 12px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.sheet-adjust-row .link-btn { margin-left: 8px; }
+.sheet-adjust-row .num { min-width: 110px; text-align: right; }
+.total-edit {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  background: var(--sheet-2);
+  font-weight: 400;
+}
+.total-edit-fields { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: end; }
+.total-edit-fields .grow { flex: 1; min-width: 220px; }
+.total-input { width: 180px; font-size: var(--fs-lg); font-weight: 700; }
+.total-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.adjust-note { display: block; font-size: var(--fs-xs); color: var(--ocre); font-weight: 600; text-align: right; }
+.doctor-total { flex-wrap: wrap; justify-content: flex-end; }
+.total-edit .form-hint strong { font-size: inherit; color: var(--ink); }

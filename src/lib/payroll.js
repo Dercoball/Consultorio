@@ -143,7 +143,7 @@ export const resumenTipos = (rows, turnos = []) => {
 };
 
 /** Agrupa la semana por médico, con las secciones de la nómina. */
-export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = []) => {
+export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [], ajustes = []) => {
   const { start, end } = weekRange(monday);
   const enSemana = (x) => x.fecha >= start && x.fecha <= end;
   const byDoctor = new Map();
@@ -164,6 +164,7 @@ export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [
 
   for (const c of consultas.filter(enSemana)) doctorEntry(c.doctor_name).consultas.push(c);
   for (const t of turnos.filter(enSemana)) doctorEntry(t.doctor_name).turnos.push(t);
+  for (const a of ajustes.filter(x => x.semana === monday && Number(x.monto))) doctorEntry(a.doctor_name);
 
   const doctors = [...byDoctor.values()].map(doc => {
     doc.consultas.sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
@@ -172,12 +173,17 @@ export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [
     for (const c of doc.consultas) for (const l of lineasDeConsulta(c)) secciones[l.seccion].push(l);
     for (const t of doc.turnos) secciones.turnos.push(lineaDeTurno(t));
     const subtotales = Object.fromEntries(SECCIONES.map(s => [s.clave, secciones[s.clave].reduce((sum, l) => sum + l.monto, 0)]));
-    const total = Object.values(subtotales).reduce((a, b) => a + b, 0);
+    const totalCalculado = Object.values(subtotales).reduce((a, b) => a + b, 0);
+    const aj = ajustes.find(x => x.semana === monday && x.doctor_name === doc.name);
+    const ajuste = aj ? Number(aj.monto) || 0 : 0;
     return {
       ...doc,
       secciones,
       subtotales,
-      total,
+      totalCalculado,
+      ajuste,
+      ajusteMotivo: aj?.motivo || '',
+      total: totalCalculado + ajuste,
       resumen: resumenTipos(doc.consultas, doc.turnos),
       missingFees: doc.consultas.filter(c => !totalDe(c)).length + doc.turnos.filter(t => !Number(t.monto)).length,
       turnosFueraDeDia: secciones.turnos.filter(l => l.fueraDeDia).length,
@@ -317,6 +323,14 @@ export const downloadDoctorExcel = async (doctor, monday, preparedBy) => {
 
     merge(`F${r}:G${r}`, 'SUBTOTAL', { font: { bold: true }, alignment: { horizontal: 'right' } });
     merge(`H${r}:I${r}`, { formula: `SUM(H${first}:I${last})`, result: doctor.subtotales[sec.clave] }, { numFmt: money, font: { bold: true }, border: box });
+    subtotalCells.push(`H${r}`);
+    r += 2;
+  }
+
+  if (doctor.ajuste) {
+    merge(`B${r}:E${r}`, doctor.ajusteMotivo ? `Motivo: ${doctor.ajusteMotivo}` : 'Ajuste capturado en la vista previa', { font: { italic: true, size: 9, color: { argb: 'FF545D6A' } } });
+    merge(`F${r}:G${r}`, 'AJUSTE', { font: { bold: true }, alignment: { horizontal: 'right' } });
+    merge(`H${r}:I${r}`, doctor.ajuste, { numFmt: money, font: { bold: true }, border: box });
     subtotalCells.push(`H${r}`);
     r += 2;
   }

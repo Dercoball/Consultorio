@@ -7,8 +7,11 @@ import {
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 
-export const money = (n) =>
-  '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export const money = (n) => {
+  const v = Number(n || 0);
+  const abs = Math.abs(v).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return v < 0 ? `-$${abs}` : `$${abs}`;
+};
 
 const nowHHMM = () => {
   const d = new Date();

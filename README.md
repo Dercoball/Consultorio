@@ -47,6 +47,7 @@ Corran en este orden en el SQL Editor, después de `supabase_nomina.sql`:
 2. `supabase_extras.sql`: tipo de pago, extras, visita (primera vez / subsecuente) y precios de consulta general y nocturna.
 
 3. `supabase_tabulador.sql`: precios del tabulador "Honorarios médico general 2026 (50 %)", lista de procedimientos, hospitalización por día y la tabla `turnos`.
+4. `supabase_ajustes.sql`: ajustes al total de la nómina (cuando se edita el TOTAL de un médico en la vista previa).
 
 Todos son idempotentes. Los montos se ajustan en **Nómina > Honorarios**.
 

@@ -460,6 +460,69 @@ export const deleteTurno = async (id) => {
 };
 
 // ---------------------------------------------------------------
+// Ajustes al total de la nómina (uno por médico y semana)
+// Se guarda la diferencia contra lo calculado, no el total fijo: si
+// después se corrige un registro, el total se recalcula y el ajuste
+// se conserva.
+// ---------------------------------------------------------------
+const AJUSTES_KEY = 'elrosario_demo_ajustes';
+const readAjustes = () => JSON.parse(localStorage.getItem(AJUSTES_KEY) || '[]');
+const writeAjustes = (rows) => localStorage.setItem(AJUSTES_KEY, JSON.stringify(rows));
+
+/** Ajustes de la semana que empieza en `semana` (lunes, YYYY-MM-DD). */
+export const fetchAjustes = async (semana) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client.from('ajustes_nomina').select('*').eq('semana', semana);
+      if (!error && data) return data;
+    } catch (e) {
+      console.warn('Fallback a ajustes locales:', e);
+    }
+  }
+  return readAjustes().filter(a => a.semana === semana);
+};
+
+/** Guarda (o reemplaza) el ajuste de un médico en una semana. monto = total editado − total calculado. */
+export const saveAjuste = async ({ semana, doctor_name, monto, motivo }) => {
+  const row = { semana, doctor_name, monto: Number(monto) || 0, motivo: (motivo || '').trim() };
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('ajustes_nomina')
+        .upsert([{ ...row, updated_at: new Date().toISOString() }], { onConflict: 'semana,doctor_name' })
+        .select()
+        .single();
+      if (!error) return { success: true, data };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+  const rows = readAjustes().filter(a => !(a.semana === semana && a.doctor_name === doctor_name));
+  const nuevo = { ...row, id: newId('a') };
+  rows.push(nuevo);
+  writeAjustes(rows);
+  return { success: true, data: nuevo };
+};
+
+export const deleteAjuste = async ({ semana, doctor_name }) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { error } = await client.from('ajustes_nomina').delete().eq('semana', semana).eq('doctor_name', doctor_name);
+      if (!error) return { success: true };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+  writeAjustes(readAjustes().filter(a => !(a.semana === semana && a.doctor_name === doctor_name)));
+  return { success: true };
+};
+
+// ---------------------------------------------------------------
 // Honorarios por concepto (iguales para todos los médicos)
 // ---------------------------------------------------------------
 export const fetchHonorarios = async () => {
