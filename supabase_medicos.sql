@@ -11,7 +11,11 @@ INSERT INTO public.doctors (full_name, specialty, is_active) VALUES
 ('Jonathan Morales Quiroga', 'Medicina General', true),
 ('Justine Alitzel Zenil Jimenez', 'Medicina General', true),
 ('Carlos Angel Hernandez Belmont', 'Medicina General', true),
-('Sailor Carolina Stephani Guillen Sanchez', 'Medicina General', true)
+('Sailor Carolina Stephani Guillen Sanchez', 'Medicina General', true),
+('Abraham Alvarez Avila', 'Medicina General', true),
+('Angel Mikael Hernández León', 'Medicina General', true),
+('Leslie Ericka Delgado Najera', 'Medicina General', true),
+('José Antonio García Domínguez', 'Medicina General', true)
 ON CONFLICT (full_name) DO UPDATE SET is_active = true;
 
 -- 2. Desactivar a todos los que no estén en la lista
@@ -21,7 +25,11 @@ WHERE full_name NOT IN (
     'Jonathan Morales Quiroga',
     'Justine Alitzel Zenil Jimenez',
     'Carlos Angel Hernandez Belmont',
-    'Sailor Carolina Stephani Guillen Sanchez'
+    'Sailor Carolina Stephani Guillen Sanchez',
+    'Abraham Alvarez Avila',
+    'Angel Mikael Hernández León',
+    'Leslie Ericka Delgado Najera',
+    'José Antonio García Domínguez'
 );
 
 -- 3. Verificación

@@ -139,14 +139,18 @@ const daysAgo = (n) => {
 // Cambiar la versión cada vez que se actualice la plantilla de médicos,
 // para que los navegadores con un catálogo guardado tomen el nuevo.
 const DEMO_DOCTORS_VERSION_KEY = 'elrosario_demo_doctors_version';
-const DEMO_DOCTORS_VERSION = '2026-11-23';
+const DEMO_DOCTORS_VERSION = '2026-11-24';
 
 // CATÁLOGO DE MÉDICOS (plantilla actual del consultorio)
 const INITIAL_DEMO_DOCTORS = [
   { id: 'd-1', full_name: 'Jonathan Morales Quiroga', specialty: 'Medicina General', is_active: true },
   { id: 'd-2', full_name: 'Justine Alitzel Zenil Jimenez', specialty: 'Medicina General', is_active: true },
   { id: 'd-3', full_name: 'Carlos Angel Hernandez Belmont', specialty: 'Medicina General', is_active: true },
-  { id: 'd-4', full_name: 'Sailor Carolina Stephani Guillen Sanchez', specialty: 'Medicina General', is_active: true }
+  { id: 'd-4', full_name: 'Sailor Carolina Stephani Guillen Sanchez', specialty: 'Medicina General', is_active: true },
+  { id: 'd-5', full_name: 'Abraham Alvarez Avila', specialty: 'Medicina General', is_active: true },
+  { id: 'd-6', full_name: 'Angel Mikael Hernández León', specialty: 'Medicina General', is_active: true },
+  { id: 'd-7', full_name: 'Leslie Ericka Delgado Najera', specialty: 'Medicina General', is_active: true },
+  { id: 'd-8', full_name: 'José Antonio García Domínguez', specialty: 'Medicina General', is_active: true }
 ];
 
 const demoAppointment = (fields) => ({
