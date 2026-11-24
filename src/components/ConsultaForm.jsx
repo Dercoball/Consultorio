@@ -394,7 +394,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       )}
 
       <div className="capture-grid">
-        <div className="form-group">
+        <div className="form-group is-required">
           <label className="form-label" htmlFor="cap-folio">
             Folio
             <button type="button" className={`link-btn sin-folio-btn ${sinFolio ? 'on' : ''}`} onClick={toggleSinFolio}
@@ -408,20 +408,20 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             aria-keyshortcuts="F2" autoComplete="off" required />
         </div>
 
-        <div className="form-group">
+        <div className="form-group is-required">
           <label className="form-label" htmlFor="cap-fecha">Fecha</label>
           <input id="cap-fecha" ref={fechaRef} type="date" className="form-input num" value={fecha} max={today}
             onChange={(e) => setFecha(e.target.value || today)} onKeyDown={handleFechaKeyDown}
             title="H: hoy, −: día anterior, +: día siguiente" required />
         </div>
 
-        <div className="form-group">
+        <div className="form-group is-required">
           <label className="form-label" htmlFor="cap-paciente">Nombre del paciente</label>
           <input id="cap-paciente" ref={pacienteRef} className="form-input" value={paciente}
             onChange={(e) => setPaciente(e.target.value)} autoComplete="off" required />
         </div>
 
-        <div className="form-group">
+        <div className="form-group is-required">
           <label className="form-label" htmlFor="cap-medico">
             Médico
             {doctor && normalize(doctorText) !== normalize(doctor.full_name) && <span className="doctor-match">{doctor.full_name}</span>}
@@ -467,7 +467,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           </div>
         </fieldset>
 
-        <div className="form-group capture-tipo-field">
+        <div className="form-group capture-tipo-field is-required">
           <label className="form-label" htmlFor="cap-tipo">
             Tipo de pago
             {isConsulta(tipo) && <span className="auto-note">por la hora, <span className="num">{hora}</span></span>}
@@ -604,6 +604,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           </p>
         )}
         <ul className="shortcuts" aria-label="Atajos de teclado">
+          <li className="req-legend"><span className="req-dot" aria-hidden="true" /> En verde, obligatorios</li>
           <li><kbd>Enter</kbd> siguiente campo, guarda desde Diagnóstico</li>
           <li>En sexo: <kbd>M</kbd> masculino, <kbd>F</kbd> femenino</li>
           <li><kbd>{MOD}</kbd>+<kbd>Enter</kbd> guardar</li>

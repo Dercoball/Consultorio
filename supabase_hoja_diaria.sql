@@ -40,13 +40,13 @@ BEGIN
     END IF;
 END $$;
 
--- Tipo de pago "Ayudantía" (no viene en el tabulador: monto en Nómina > Honorarios)
+-- Tipo de pago "Ayudantía": $800, indicado por la clínica (no viene en el tabulador)
 ALTER TABLE public.consultas DROP CONSTRAINT IF EXISTS consultas_tipo_check;
 ALTER TABLE public.consultas ADD CONSTRAINT consultas_tipo_check CHECK (tipo IN (
     'general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia', 'ayudantia'
 ));
-INSERT INTO public.honorarios (tipo, monto) VALUES ('ayudantia', 0)
-ON CONFLICT (tipo) DO NOTHING;
+INSERT INTO public.honorarios (tipo, monto) VALUES ('ayudantia', 800)
+ON CONFLICT (tipo) DO UPDATE SET monto = EXCLUDED.monto, updated_at = NOW();
 
 -- "SIN FOLIO" se puede repetir; los demás folios siguen siendo únicos
 DROP INDEX IF EXISTS public.uq_consultas_folio;

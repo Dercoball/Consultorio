@@ -61,7 +61,7 @@ export const TIPO_NOTAS = {
   hospitalizacion: 'Ingreso captado en consulta o por el médico de hospitalización.',
   cirugia_programada: 'Ingreso programado de cirugía.',
   ingreso_programado: 'Ingreso programado (cirugías y rentas).',
-  ayudantia: 'Ayudantía en cirugía. No viene en el tabulador: el monto se ajusta en Nómina > Honorarios.',
+  ayudantia: 'Ayudantía en cirugía.',
 };
 
 export const VISITA_LABELS = { primera_vez: 'Primera vez', subsecuente: 'Subsecuente' };
@@ -172,7 +172,7 @@ export const DEFAULT_FEES = {
   hospitalizacion: 500,
   cirugia_programada: 300,
   ingreso_programado: 300,
-  ayudantia: 0,
+  ayudantia: 800, // indicado por la clínica (no viene en el tabulador)
   programacion_cirugia: 0,
   punto_sutura: 55,
   dia_hospitalizacion: 150,

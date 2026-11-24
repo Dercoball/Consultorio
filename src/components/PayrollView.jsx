@@ -745,7 +745,7 @@ export default function PayrollView({
               <div>
                 <h4 className="fees-title">Tipo de pago</h4>
                 <div className="fees-grid">
-                  {TIPOS_PAGO.map(k => feeInput(k, k === 'ayudantia' ? 'no viene en el tabulador' : HORARIO_LABELS[k]))}
+                  {TIPOS_PAGO.map(k => feeInput(k, k === 'ayudantia' ? 'indicado por la clínica' : HORARIO_LABELS[k]))}
                 </div>
               </div>
               <div>

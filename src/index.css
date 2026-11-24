@@ -1788,3 +1788,43 @@ kbd {
 .total-input-wrap { position: relative; display: inline-flex; align-items: center; max-width: 220px; }
 .total-currency { position: absolute; left: 10px; font-size: 20px; font-weight: 700; color: var(--ink-2); pointer-events: none; }
 .capture-grid .form-input.total-input { height: 44px; padding-left: 26px; font-size: 22px; font-weight: 700; width: 100%; }
+
+/* Captura: campos obligatorios para recepción, en verde */
+.capture-grid .is-required > .form-label { color: var(--green); font-weight: 600; }
+.capture-grid .is-required > .form-label::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  flex-shrink: 0;
+  margin-right: -2px;
+}
+.capture-grid .is-required > .form-label { justify-content: flex-start; }
+.capture-grid .is-required > .form-label > :last-child:not(:first-child) { margin-left: auto; }
+.capture-grid .is-required .form-input,
+.capture-grid .is-required .form-select { border-color: var(--green); box-shadow: inset 3px 0 0 var(--green); }
+.capture-grid .is-required .form-input.is-invalid { border-color: var(--ocre); box-shadow: inset 3px 0 0 var(--ocre); }
+.capture-grid .is-required .form-input:focus,
+.capture-grid .is-required .form-select:focus { box-shadow: inset 3px 0 0 var(--green), 0 0 0 2px color-mix(in srgb, var(--green) 35%, transparent); }
+.req-legend { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-weight: 600; }
+.req-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); display: inline-block; }
+
+/* Hoja diaria semanal: encabezado de cada día */
+.hoja-dia-head th {
+  background: var(--select-wash);
+  color: var(--pen);
+  font-weight: 700;
+  text-align: left;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line-strong);
+}
+.hoja-dia-head th > span + span { margin-left: 12px; font-weight: 400; font-size: var(--fs-sm); }
+.data-table.stack .hoja-dia-head th { display: table-cell; }
+@media (max-width: 760px) {
+  .data-table.stack .hoja-dia-head th { display: block; }
+}
+@media print {
+  .hoja-dia { break-inside: avoid-page; }
+  .hoja-dia-head th { background: #eee !important; color: #000; }
+}
