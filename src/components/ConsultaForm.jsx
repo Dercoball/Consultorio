@@ -75,12 +75,13 @@ export function TipoLabel({ tipo }) {
 const validAmount = (v) => v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 0;
 
 /** Valores iniciales del formulario: vacío o a partir de una consulta guardada. */
-const initialState = (c, today) => {
+const initialState = (c, today, preset = null) => {
   if (!c) {
     return {
       folio: '', fecha: today, paciente: '', sexo: null, diagnostico: '', doctorText: '', visita: 'primera_vez',
       tipoPago: null, montoManual: null, programacion: false, sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1,
+      ...(preset || {}),
     };
   }
   const puntos = Number(c.puntos_sutura) || 0;
@@ -108,10 +109,10 @@ const initialState = (c, today) => {
  * Formulario de consulta. Sin `editing` captura una nueva; con `editing`
  * corrige una guardada (la hora original define consulta general o nocturna).
  */
-export default function ConsultaForm({ doctors, honorarios, editing = null, onSaved, onCancel, onNotify, autoFocus = true }) {
+export default function ConsultaForm({ doctors, honorarios, editing = null, preset = null, banner = '', onSaved, onCancel, onNotify, autoFocus = true }) {
   const today = toISODate(new Date());
   const isEdit = Boolean(editing);
-  const init = initialState(editing, today);
+  const init = initialState(editing, today, preset);
 
   const [folio, setFolio] = useState(init.folio);
   const [fecha, setFecha] = useState(init.fecha);
@@ -298,7 +299,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
       else if (e.key === 'Escape' && formRef.current?.contains(document.activeElement) && document.activeElement !== medicoRef.current) {
         // en Médico, Esc solo cierra la lista de sugerencias
         e.preventDefault();
-        if (isEdit) onCancel?.();
+        if (isEdit || preset) onCancel?.();
         else { resetForm(); focusFolio(); }
       }
     };
@@ -357,6 +358,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
 
   return (
     <form ref={formRef} className={`panel capture-form ${isEdit ? 'is-editing' : ''}`} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={handleFormKeyDown} noValidate>
+      {!isEdit && banner && <div className="edit-banner add-banner"><strong>{banner}</strong></div>}
       {isEdit && (
         <div className="edit-banner">
           <strong>Editando folio {editing.folio}</strong>
@@ -543,7 +545,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
         </div>
 
         <div className="capture-submit">
-          {isEdit && <button type="button" className="btn btn-lg" onClick={onCancel}>Cancelar</button>}
+          {(isEdit || preset) && <button type="button" className="btn btn-lg" onClick={onCancel}>Cancelar</button>}
           <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-keyshortcuts="Control+Enter" title={`${MOD}+Enter`}>
             {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Guardar'}
           </button>

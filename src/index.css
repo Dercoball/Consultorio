@@ -1765,3 +1765,16 @@ kbd {
 .rol-option.checked { background: var(--brand); color: #fff; font-weight: 600; }
 .rol-option:has(input:focus-visible) { outline: 2px solid var(--pen); outline-offset: -2px; }
 @media print { .rol-picker { display: none; } }
+
+/* Vista previa: botón "Agregar" en cada apartado */
+.sheet-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.sheet-section-head .sheet-section-title { margin-bottom: 0; }
+.btn-sm { height: 28px; padding: 0 10px; font-size: var(--fs-sm); gap: 5px; }
+.sheet-add { color: var(--pen); }
+.edit-banner.add-banner strong { color: var(--pen); }
