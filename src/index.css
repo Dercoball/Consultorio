@@ -2004,3 +2004,40 @@ kbd {
   .data-table.sheet-table tfoot tr td.total-value { border: 0; box-shadow: none; }
   .rol-option { font-size: var(--fs-xs); padding: 7px 4px; }
 }
+
+/* Hoja diaria: vista previa e impresión */
+.hoja-dx .muted { font-size: var(--fs-xs); }
+.data-table td.sin-folio { font-size: var(--fs-xs); color: var(--ink-2); }
+.hoja-preview-overlay .sheet .hoja-table { font-size: var(--fs-sm); }
+@media print {
+  .hoja-preview-overlay { display: none !important; }
+  .modal-overlay.modal-top { display: none !important; }
+  body.print-hoja-preview .hoja-diaria > :not(.hoja-preview-overlay) { display: none !important; }
+  body.print-hoja-preview .hoja-preview-overlay {
+    display: block !important;
+    position: static;
+    background: none;
+    padding: 0;
+    overflow: visible;
+  }
+  body.print-hoja-preview .hoja-preview-overlay .modal { max-width: none; box-shadow: none; border: 0; }
+  body.print-hoja-preview .hoja-preview-overlay .modal-body { padding: 0; overflow: visible; max-height: none; }
+  .hoja-table .no-print, .hoja-table th.no-print { display: none !important; }
+}
+@media (max-width: 820px) {
+  .hoja-diaria .page-actions { width: 100%; }
+  .hoja-diaria .page-actions .btn { flex: 1; justify-content: center; }
+}
+
+/* Ventanas de edición en teléfono: el formulario no puede ser más ancho que la pantalla */
+.modal-overlay > .modal { min-width: 0; }
+.capture-grid > *, .turno-grid > * { min-width: 0; }
+@media (max-width: 1180px) {
+  .capture-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .turno-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .capture-grid, .turno-grid { grid-template-columns: minmax(0, 1fr); }
+  .capture-grid .form-select { text-overflow: ellipsis; }
+  .modal.edit-modal { padding: 0; }
+}

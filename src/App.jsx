@@ -234,7 +234,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'hoja' && <HojaDiariaView doctors={doctors} />}
+        {activeTab === 'hoja' && <HojaDiariaView doctors={doctors} honorarios={honorarios} onNotify={addToast} />}
       </main>
 
       {isConfigModalOpen && (
