@@ -1366,3 +1366,85 @@ kbd {
   .capture-grid { grid-template-columns: 1fr; }
   .capture-monto .form-input { max-width: none; }
 }
+
+/* ================================================================
+   Captura: visita, tipo de pago, extras y total
+   Renglón 1: folio, fecha, paciente, médico
+   Renglón 2: visita (2 col), tipo de pago, monto
+   Renglón 3: extras (2 col), total, guardar
+   ================================================================ */
+.capture-grid .capture-tipo-field { grid-column: auto; }
+.capture-visita,
+.capture-extras {
+  grid-column: span 2;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.capture-visita > legend,
+.capture-extras > legend { float: left; width: 100%; margin-bottom: 4px; }
+.capture-visita > .radio-row,
+.capture-extras > .extras-row { clear: both; }
+.capture-visita .radio-row { min-height: 40px; }
+
+.extras-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  min-height: 40px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.check input { width: 16px; height: 16px; margin: 0; accent-color: var(--btn); }
+.check-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.puntos-select { width: auto; }
+.proc-monto { width: 120px; text-align: right; }
+
+.capture-total {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+.capture-total strong { font-size: 22px; font-weight: 700; line-height: 1.2; }
+.capture-breakdown { font-size: var(--fs-xs); }
+.rule-note { color: var(--ocre); font-weight: 600; }
+
+/* Tipos de pago distintos de consulta: texto normal */
+.tipo-hospitalizacion, .tipo-cirugia_programada, .tipo-ingreso_programado, .tipo-corta_estancia { color: var(--ink); }
+.tipo-hospitalizacion svg, .tipo-cirugia_programada svg, .tipo-ingreso_programado svg, .tipo-corta_estancia svg { color: var(--ink-2); }
+
+/* Honorarios por concepto */
+.fees-sections {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 8px 32px;
+  padding: 16px;
+}
+.fees-title { font-size: var(--fs-sm); font-weight: 600; color: var(--ink-2); margin-bottom: 8px; }
+.fees-sections .fees-grid {
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  padding: 0;
+  gap: 12px 16px;
+}
+.fees-rule { margin-top: 10px; }
+.fees-foot { align-items: center; }
+
+@media (max-width: 1180px) {
+  .capture-visita, .capture-extras { grid-column: 1 / -1; }
+  .fees-sections { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .capture-grid .capture-tipo-field { grid-column: 1 / -1; }
+}
+/* Alinear los campos arriba: el aviso de la regla de sutura no debe desplazar las etiquetas vecinas */
+.capture-grid { align-items: start; }
+.capture-grid .capture-total, .capture-grid .capture-submit { align-self: end; }

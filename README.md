@@ -40,6 +40,14 @@ Es idempotente, así que se puede correr más de una vez. Después capturen el h
 
 **Cómo funciona el corte:** en **Nómina** entran todas las admisiones marcadas como *atendidas* de lunes a domingo, agrupadas por médico. Cada médico tiene su botón **Descargar Excel**.
 
+### 3c. Captura de consultas (bases ya existentes)
+Corran en este orden en el SQL Editor, después de `supabase_nomina.sql`:
+
+1. `supabase_captura.sql`: tablas `consultas` y `honorarios`.
+2. `supabase_extras.sql`: tipo de pago, extras (programación de cirugía, puntos de sutura, procedimientos), visita (primera vez / subsecuente) y los precios de consulta general ($125) y nocturna ($150).
+
+Ambos son idempotentes. Los demás montos se capturan en **Nómina > Honorarios**.
+
 ### 4. Ejecutar en Desarrollo
 ```bash
 npm run dev

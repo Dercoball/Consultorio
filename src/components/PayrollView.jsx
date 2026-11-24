@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Download, AlertTriangle, Plus, Sun, Moon } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, AlertTriangle, Plus } from 'lucide-react';
 import {
   mondayOf,
   addDays,
@@ -10,7 +10,7 @@ import {
   buildWeeklyPayroll,
   downloadDoctorExcel,
 } from '../lib/payroll';
-import { fetchConsultas, TIPO_LABELS } from '../lib/consultas';
+import { fetchConsultas, VISITA_LABELS, TIPO_LABELS, CONCEPTOS, CONCEPTO_LABELS, extrasDe, PUNTOS_SIN_CONSULTA } from '../lib/consultas';
 
 const money = (n) =>
   '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -34,14 +34,13 @@ export default function PayrollView({
   const [newSpecialty, setNewSpecialty] = useState('');
   const [doctorError, setDoctorError] = useState('');
 
-  // Honorarios por tipo
-  const [feeGeneral, setFeeGeneral] = useState(honorarios?.general ?? '');
-  const [feeNocturna, setFeeNocturna] = useState(honorarios?.nocturna ?? '');
+  // Honorarios por concepto
+  const toForm = (h) => Object.fromEntries(CONCEPTOS.map(k => [k, h?.[k] ?? '']));
+  const [fees, setFees] = useState(() => toForm(honorarios));
   const [feeError, setFeeError] = useState('');
 
   useEffect(() => {
-    setFeeGeneral(honorarios?.general ?? '');
-    setFeeNocturna(honorarios?.nocturna ?? '');
+    setFees(toForm(honorarios));
   }, [honorarios]);
 
   const loadWeek = useCallback(async () => {
@@ -106,11 +105,12 @@ export default function PayrollView({
   const handleSaveFees = async (e) => {
     e.preventDefault();
     setFeeError('');
-    if (feeGeneral === '' || feeNocturna === '' || Number(feeGeneral) < 0 || Number(feeNocturna) < 0) {
-      setFeeError('Escribe los dos montos, mayores o iguales a 0.');
+    const bad = CONCEPTOS.find(k => fees[k] === '' || Number.isNaN(Number(fees[k])) || Number(fees[k]) < 0);
+    if (bad) {
+      setFeeError(`Escribe un monto válido para ${CONCEPTO_LABELS[bad].toLowerCase()}.`);
       return;
     }
-    const res = await onSaveHonorarios({ general: Number(feeGeneral), nocturna: Number(feeNocturna) });
+    const res = await onSaveHonorarios(Object.fromEntries(CONCEPTOS.map(k => [k, Number(fees[k])])));
     if (!res?.success) setFeeError(res?.error || 'No se pudieron guardar los honorarios.');
   };
 
@@ -151,7 +151,7 @@ export default function PayrollView({
             <div>
               <h2 className="week-title">Semana del {weekLabel(monday)}</h2>
               <p className="page-summary">
-                <strong>{payroll.totals.consults}</strong> {payroll.totals.consults === 1 ? 'consulta' : 'consultas'} de <strong>{payroll.doctors.length}</strong> {payroll.doctors.length === 1 ? 'médico' : 'médicos'},{' '}
+                <strong>{payroll.totals.consults}</strong> {payroll.totals.consults === 1 ? 'registro' : 'registros'} de <strong>{payroll.doctors.length}</strong> {payroll.doctors.length === 1 ? 'médico' : 'médicos'},{' '}
                 <strong className="num">{money(payroll.totals.fees)}</strong> en honorarios
               </p>
             </div>
@@ -187,7 +187,7 @@ export default function PayrollView({
                   <div>
                     <h3 className="panel-title">{doc.name}</h3>
                     <p className="muted">
-                      {doc.general} {doc.general === 1 ? 'general' : 'generales'}, {doc.nocturna} {doc.nocturna === 1 ? 'nocturna' : 'nocturnas'}
+                      {doc.resumen}
                       {!doc.inCatalog && <span className="not-in-catalog">. No está en el catálogo de médicos</span>}
                     </p>
                   </div>
@@ -209,8 +209,9 @@ export default function PayrollView({
                         <th>Folio</th>
                         <th>Fecha</th>
                         <th>Paciente</th>
-                        <th>Consulta</th>
-                        <th className="right">Honorario</th>
+                        <th>Tipo de pago</th>
+                        <th>Extras</th>
+                        <th className="right">Total</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -218,12 +219,21 @@ export default function PayrollView({
                         <tr key={r.id} className="row">
                           <td className="shrink num strong st-lead">{r.folio}</td>
                           <td className="shrink num st-a st-late" data-label="Fecha">{shortDate(r.fecha)} <span className="muted">{r.hora?.slice(0, 5)}</span></td>
-                          <td className="st-main cell-main">{r.paciente}</td>
-                          <td className="st-b st-late" data-label="Consulta">
-                            <span className={`tipo tipo-${r.tipo}`}>
-                              {r.tipo === 'nocturna' ? <Moon size={14} aria-hidden="true" /> : <Sun size={14} aria-hidden="true" />}
-                              {TIPO_LABELS[r.tipo] || r.tipo}
-                            </span>
+                          <td className="st-main">
+                            <span className="cell-main">{r.paciente}</span>
+                            {r.visita && <span className="cell-sub">{VISITA_LABELS[r.visita]}</span>}
+                          </td>
+                          <td className="st-b st-late" data-label="Tipo de pago">
+                            <span className={`tipo tipo-${r.tipo}`}>{TIPO_LABELS[r.tipo] || r.tipo}</span>
+                            <span className="cell-sub num">{money(r.base)}</span>
+                          </td>
+                          <td className="st-late" data-label={extrasDe(r) ? 'Extras' : undefined}>
+                            {extrasDe(r) ? (
+                              <>
+                                {extrasDe(r)}
+                                <span className="cell-sub num">{money(r.extras)}</span>
+                              </>
+                            ) : <span className="muted">Sin extras</span>}
                           </td>
                           <td className="right st-aside">
                             {r.fee ? <span className="cell-money strong">{money(r.fee)}</span> : <span className="fee-missing">Sin honorario</span>}
@@ -233,8 +243,8 @@ export default function PayrollView({
                     </tbody>
                     <tfoot>
                       <tr>
-                        <td colSpan={3} className="total-label">
-                          {doc.rows.length} {doc.rows.length === 1 ? 'consulta' : 'consultas'}
+                        <td colSpan={4} className="total-label">
+                          {doc.rows.length} {doc.rows.length === 1 ? 'registro' : 'registros'}
                         </td>
                         <td className="total-label">Total</td>
                         <td className="total-value">{money(doc.total)}</td>
@@ -318,31 +328,44 @@ export default function PayrollView({
           <form onSubmit={handleSaveFees}>
             <div className="panel-bar">
               <div>
-                <h3 className="panel-title">Honorario por consulta</h3>
-                <p className="muted">Igual para todos los médicos. Se aplica a las consultas que se capturen a partir de ahora.</p>
+                <h3 className="panel-title">Honorarios</h3>
+                <p className="muted">Iguales para todos los médicos. Se aplican a lo que se capture a partir de ahora; en la captura se pueden ajustar.</p>
               </div>
             </div>
-            <div className="fees-grid">
-              <div className="form-group">
-                <label className="form-label" htmlFor="fee-general">
-                  <span className="tipo tipo-general"><Sun size={14} aria-hidden="true" /> General, de 08:00 a 19:59</span>
-                </label>
-                <input id="fee-general" type="number" min="0" step="0.01" className="form-input num" value={feeGeneral} onChange={(e) => setFeeGeneral(e.target.value)} />
+            <div className="fees-sections">
+              <div>
+                <h4 className="fees-title">Tipo de pago</h4>
+                <div className="fees-grid">
+                  {CONCEPTOS.filter(k => TIPO_LABELS[k]).map(k => (
+                    <div key={k} className="form-group">
+                      <label className="form-label" htmlFor={`fee-${k}`}>
+                        {CONCEPTO_LABELS[k]}
+                        {k === 'general' && <span className="auto-note">de 08:00 a 19:59</span>}
+                        {k === 'nocturna' && <span className="auto-note">de 20:00 a 07:59</span>}
+                      </label>
+                      <input id={`fee-${k}`} type="number" min="0" step="0.01" className="form-input num" value={fees[k]} onChange={(e) => setFees(f => ({ ...f, [k]: e.target.value }))} />
+                    </div>
+                  ))}
+                </div>
               </div>
-              <div className="form-group">
-                <label className="form-label" htmlFor="fee-nocturna">
-                  <span className="tipo tipo-nocturna"><Moon size={14} aria-hidden="true" /> Nocturna, de 20:00 a 07:59</span>
-                </label>
-                <input id="fee-nocturna" type="number" min="0" step="0.01" className="form-input num" value={feeNocturna} onChange={(e) => setFeeNocturna(e.target.value)} />
-              </div>
-              <div className="fees-submit">
-                <button type="submit" className="btn btn-primary">Guardar honorarios</button>
+              <div>
+                <h4 className="fees-title">Extras</h4>
+                <div className="fees-grid">
+                  {CONCEPTOS.filter(k => !TIPO_LABELS[k]).map(k => (
+                    <div key={k} className="form-group">
+                      <label className="form-label" htmlFor={`fee-${k}`}>{CONCEPTO_LABELS[k]}</label>
+                      <input id={`fee-${k}`} type="number" min="0" step="0.01" className="form-input num" value={fees[k]} onChange={(e) => setFees(f => ({ ...f, [k]: e.target.value }))} />
+                    </div>
+                  ))}
+                </div>
+                <p className="form-hint fees-rule">Con {PUNTOS_SIN_CONSULTA} o más puntos de sutura no se paga la consulta general o nocturna; solo la sutura.</p>
               </div>
             </div>
-            <div className="panel-foot">
+            <div className="panel-foot fees-foot">
               {feeError
                 ? <span className="form-error">{feeError}</span>
-                : <span>Las consultas ya capturadas conservan el honorario con el que se registraron.</span>}
+                : <span>Lo ya capturado conserva el monto con el que se registró.</span>}
+              <button type="submit" className="btn btn-primary">Guardar honorarios</button>
             </div>
           </form>
         </section>
