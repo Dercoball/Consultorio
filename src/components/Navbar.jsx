@@ -86,13 +86,15 @@ export default function Navbar({
               </summary>
               <div className="user-pop">
                 <div className="user-pop-head">{activeUser.email}</div>
-                <button
-                  className="menu-item"
-                  onClick={() => { closeMenu(); onSwitchUser(); }}
-                >
-                  <UserCheck size={14} />
-                  {isMedico ? 'Cambiar a recepción' : 'Cambiar a médico'}
-                </button>
+                {onSwitchUser && (
+                  <button
+                    className="menu-item"
+                    onClick={() => { closeMenu(); onSwitchUser(); }}
+                  >
+                    <UserCheck size={14} />
+                    {isMedico ? 'Cambiar a recepción' : 'Cambiar a médico'}
+                  </button>
+                )}
                 <button
                   className="menu-item"
                   onClick={() => { closeMenu(); onLogout(); }}

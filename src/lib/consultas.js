@@ -296,10 +296,12 @@ export const fetchConsultas = async (desde, hasta) => {
         .order('fecha', { ascending: true })
         .order('hora', { ascending: true });
       if (!error && data) return data;
-      if (error) console.warn('Fallback a consultas locales:', error.message);
+      console.error('No se pudieron leer las consultas de Supabase:', error?.message);
     } catch (e) {
-      console.warn('Fallback a consultas locales:', e);
+      console.error('No se pudieron leer las consultas de Supabase:', e);
     }
+    // Con Supabase configurado nunca se muestran datos demo: se confundirían con reales
+    return [];
   }
   return readDemo().filter(c => c.fecha >= desde && c.fecha <= hasta).sort(sortByFechaHora);
 };
@@ -400,9 +402,11 @@ export const fetchTurnos = async (desde, hasta) => {
         .lte('fecha', hasta)
         .order('fecha', { ascending: true });
       if (!error && data) return data;
+      console.error('No se pudieron leer los turnos de Supabase:', error?.message);
     } catch (e) {
-      console.warn('Fallback a turnos locales:', e);
+      console.error('No se pudieron leer los turnos de Supabase:', e);
     }
+    return [];
   }
   return readTurnos().filter(t => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
 };
@@ -476,9 +480,11 @@ export const fetchAjustes = async (semana) => {
     try {
       const { data, error } = await client.from('ajustes_nomina').select('*').eq('semana', semana);
       if (!error && data) return data;
+      console.error('No se pudieron leer los ajustes de Supabase:', error?.message);
     } catch (e) {
-      console.warn('Fallback a ajustes locales:', e);
+      console.error('No se pudieron leer los ajustes de Supabase:', e);
     }
+    return [];
   }
   return readAjustes().filter(a => a.semana === semana);
 };

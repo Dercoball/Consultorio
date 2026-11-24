@@ -3,7 +3,7 @@ import { Lock, Mail, AlertCircle } from 'lucide-react';
 import { getClient } from '../lib/supabase';
 import logo from '../assets/logo-el-rosario.png';
 
-export default function LoginView({ onLoginSuccess }) {
+export default function LoginView({ onLoginSuccess, demoEnabled = true }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -119,6 +119,7 @@ export default function LoginView({ onLoginSuccess }) {
           </button>
         </form>
 
+        {demoEnabled ? (
         <div className="login-demo">
           <span>Probar sin cuenta:</span>
           <button type="button" className="link-btn" onClick={() => handleQuickLogin('medico')}>
@@ -128,6 +129,9 @@ export default function LoginView({ onLoginSuccess }) {
             entrar como recepción
           </button>
         </div>
+        ) : (
+          <p className="login-demo">Entra con el correo y la contraseña que te dio administración.</p>
+        )}
       </main>
 
       <p className="login-contact">

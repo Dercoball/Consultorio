@@ -8,6 +8,7 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import {
   getSupabaseConfig,
   saveSupabaseConfig,
+  getClient,
   fetchDoctors,
   createDoctor,
   updateDoctor
@@ -32,8 +33,9 @@ export default function App() {
 
   const toggleTheme = () => setTheme(prev => prev === 'dark' ? 'light' : 'dark');
 
-  // Sesión
+  // Sesión. Con Supabase configurado, el usuario sale de Supabase Auth (no hay usuario por defecto).
   const [activeUser, setActiveUser] = useState(() => {
+    if (getSupabaseConfig().isConfigured) return null;
     const saved = localStorage.getItem('elrosario_user') || localStorage.getItem('saludnova_user');
     return saved ? JSON.parse(saved) : {
       id: 'user-recepcion-1',
@@ -64,6 +66,38 @@ export default function App() {
 
   // Supabase
   const [supabaseConfig, setSupabaseConfig] = useState(getSupabaseConfig());
+  const [authChecked, setAuthChecked] = useState(() => !getSupabaseConfig().isConfigured);
+
+  // Con Supabase: validar la sesión real y seguir sus cambios (expiración, cierre en otra pestaña)
+  useEffect(() => {
+    const client = supabaseConfig.isConfigured ? getClient() : null;
+    if (!client) {
+      setAuthChecked(true);
+      return undefined;
+    }
+    const toUser = (u) => ({
+      id: u.id,
+      name: u.user_metadata?.full_name || u.email?.split('@')[0] || 'Personal',
+      email: u.email,
+      role: 'Personal autorizado',
+      specialty: '',
+    });
+    let cancelled = false;
+    client.auth.getSession().then(({ data }) => {
+      if (cancelled) return;
+      const u = data?.session?.user;
+      setActiveUser(u ? toUser(u) : null);
+      if (!u) localStorage.removeItem('elrosario_user');
+      setAuthChecked(true);
+    });
+    const { data: sub } = client.auth.onAuthStateChange((_event, session) => {
+      setActiveUser(session?.user ? toUser(session.user) : null);
+    });
+    return () => {
+      cancelled = true;
+      sub?.subscription?.unsubscribe();
+    };
+  }, [supabaseConfig.isConfigured]);
   const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
 
   // Avisos
@@ -145,6 +179,7 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (supabaseConfig.isConfigured) getClient()?.auth.signOut();
     setActiveUser(null);
     localStorage.removeItem('elrosario_user');
     addToast('Sesión cerrada.');
@@ -156,8 +191,10 @@ export default function App() {
     addToast(`Bienvenido(a), ${user.name}`);
   };
 
+  if (!authChecked) return null;
+
   if (!activeUser) {
-    return <LoginView onLoginSuccess={handleLoginSuccess} />;
+    return <LoginView onLoginSuccess={handleLoginSuccess} demoEnabled={!supabaseConfig.isConfigured} />;
   }
 
   return (
@@ -170,7 +207,7 @@ export default function App() {
         supabaseConfig={supabaseConfig}
         onOpenConfig={() => setIsConfigModalOpen(true)}
         activeUser={activeUser}
-        onSwitchUser={handleSwitchUser}
+        onSwitchUser={supabaseConfig.isConfigured ? null : handleSwitchUser}
         onLogout={handleLogout}
       />
 
