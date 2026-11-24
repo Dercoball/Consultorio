@@ -1843,3 +1843,47 @@ kbd {
 .capture-sexo.is-required .sexo-option.checked { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--sheet)); }
 .capture-sexo.is-required .sexo-option.checked .sexo-check { border-color: var(--green); background: var(--green); }
 .capture-visita.is-required .radio input { accent-color: var(--green); }
+
+/* ================================================================
+   Pendientes: el paciente sigue en la clínica (ámbar) hasta que se
+   termina el registro (verde)
+   ================================================================ */
+.btn-pendiente { color: var(--ocre); border-color: var(--ocre); gap: 6px; }
+.btn-pendiente:hover:not(:disabled) { background: color-mix(in srgb, var(--ocre) 10%, var(--sheet)); }
+.btn-primary.btn-terminar { background: var(--green); border-color: var(--green); }
+.btn-primary.btn-terminar:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 85%, #000); }
+
+.estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.estado-pendiente { color: var(--ocre); background: color-mix(in srgb, var(--ocre) 12%, transparent); }
+.estado-terminado { color: var(--green); background: color-mix(in srgb, var(--green) 12%, transparent); }
+.data-table tr.row-pendiente td:first-child { box-shadow: inset 3px 0 0 var(--ocre); }
+.data-table tr.row-terminado td:first-child { box-shadow: inset 3px 0 0 var(--green); }
+
+.pendientes-panel { border-top: 4px solid var(--ocre); margin-bottom: 20px; }
+.pendientes-panel .panel-title { display: inline-flex; align-items: center; gap: 8px; color: var(--ocre); }
+.pendientes-list { list-style: none; margin: 0; padding: 0; }
+.pendientes-list li {
+  display: grid;
+  grid-template-columns: minmax(70px, auto) 1fr auto auto;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+}
+.pendientes-list li.is-editing { background: var(--select-wash); }
+.pend-main { display: flex; flex-direction: column; min-width: 0; }
+.btn-terminar-sm { color: var(--green); border-color: var(--green); gap: 6px; }
+.btn-terminar-sm:hover:not(:disabled) { background: color-mix(in srgb, var(--green) 10%, var(--sheet)); }
+@media (max-width: 600px) {
+  .pendientes-list li { grid-template-columns: auto 1fr; }
+  .pendientes-list li .tipo, .pendientes-list li .btn { grid-column: 2; justify-self: start; }
+}

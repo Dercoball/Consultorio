@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake } from 'lucide-react';
+import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass } from 'lucide-react';
 import {
   createConsulta, updateConsulta, detectTipo, isConsulta, calcularPago, construirConsulta,
   procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
-  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio,
+  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 
@@ -113,6 +113,7 @@ const initialState = (c, today, preset = null) => {
 export default function ConsultaForm({ doctors, honorarios, editing = null, preset = null, banner = '', onSaved, onCancel, onNotify, autoFocus = true }) {
   const today = toISODate(new Date());
   const isEdit = Boolean(editing);
+  const eraPendiente = isEdit && esPendiente(editing);
   const init = initialState(editing, today, preset);
 
   const [folio, setFolio] = useState(init.folio);
@@ -236,7 +237,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   };
   const removeProcedimiento = (index) => setProcedimientos(list => list.filter((_, i) => i !== index));
 
-  const save = async () => {
+  const save = async (estado = 'terminado') => {
     if (saving) return;
     setError('');
     if (!folio.trim()) { setError('Escribe el folio.'); folioRef.current?.focus(); return; }
@@ -270,6 +271,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       visita,
       ...params,
       tipo: tipoRegistro,
+      estado,
     });
 
     setSaving(true);
@@ -284,12 +286,16 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
     const folioTexto = esSinFolio(datos.folio) ? 'Registro sin folio' : `Folio ${datos.folio}`;
     if (isEdit) {
-      onNotify?.(`${folioTexto} corregido.`);
+      onNotify?.(estado === 'pendiente'
+        ? `${folioTexto} sigue pendiente.`
+        : esPendiente(editing) ? `${folioTexto} terminado, ${money(datos.total)} al médico.` : `${folioTexto} corregido.`);
       onSaved?.(res.data, true);
       return;
     }
 
-    onNotify?.(`${folioTexto} guardado, ${money(datos.total)} al médico.`);
+    onNotify?.(estado === 'pendiente'
+      ? `${folioTexto} quedó pendiente. Termínalo cuando se vaya el paciente.`
+      : `${folioTexto} guardado, ${money(datos.total)} al médico.`);
     // "Sin folio" no cambia el consecutivo sugerido
     if (!esSinFolio(datos.folio)) {
       localStorage.setItem(LAST_FOLIO_KEY, datos.folio);
@@ -323,6 +329,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       else if (alt && key === 'p') { e.preventDefault(); procRef.current?.focus(); }
       else if (alt && key === 'h') { e.preventDefault(); toggle(setHosp, !hosp, diasRef); }
       else if (alt && key === 'f') { e.preventDefault(); toggleSinFolio(); }
+      else if (alt && key === 'e') { e.preventDefault(); save('pendiente'); }
       else if (e.key === 'F2') { e.preventDefault(); focusFolio(); }
       else if (e.key === 'Escape' && formRef.current?.contains(document.activeElement) && document.activeElement !== medicoRef.current) {
         // en Médico, Esc solo cierra la lista de sugerencias
@@ -389,8 +396,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       {!isEdit && banner && <div className="edit-banner add-banner"><strong>{banner}</strong></div>}
       {isEdit && (
         <div className="edit-banner">
-          <strong>Editando folio {editing.folio}</strong>
-          <span className="muted">Capturado a las <span className="num">{editing.hora?.slice(0, 5)}</span>. Los extras se recalculan con los montos vigentes.</span>
+          <strong>{eraPendiente ? 'Pendiente' : 'Editando'} folio {editing.folio}</strong>
+          <span className="muted">
+            Capturado a las <span className="num">{editing.hora?.slice(0, 5)}</span>.{' '}
+            {eraPendiente
+              ? 'Confirma el tipo de pago (corta estancia u hospitalización) y pulsa Terminar cuando se vaya el paciente.'
+              : 'Los extras se recalculan con los montos vigentes.'}
+          </span>
         </div>
       )}
 
@@ -590,8 +602,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
         <div className="capture-submit">
           {(isEdit || preset) && <button type="button" className="btn btn-lg" onClick={onCancel}>Cancelar</button>}
-          <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-keyshortcuts="Control+Enter" title={`${MOD}+Enter`}>
-            {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Guardar'}
+          <button type="button" className="btn btn-lg btn-pendiente" disabled={saving} onClick={() => save('pendiente')}
+            aria-keyshortcuts="Alt+E" title="El paciente sigue en la clínica (Alt+E)">
+            <Hourglass size={15} aria-hidden="true" />
+            {eraPendiente ? 'Sigue pendiente' : 'Dejar pendiente'}
+          </button>
+          <button type="submit" className={`btn btn-primary btn-lg ${eraPendiente ? 'btn-terminar' : ''}`} disabled={saving} aria-keyshortcuts="Control+Enter" title={`${MOD}+Enter`}>
+            {saving ? 'Guardando…' : eraPendiente ? 'Terminar' : isEdit ? 'Guardar cambios' : 'Guardar'}
           </button>
         </div>
       </div>
@@ -608,7 +625,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           <li className="req-legend"><span className="req-dot" aria-hidden="true" /> En verde, obligatorios</li>
           <li><kbd>Enter</kbd> siguiente campo, guarda desde Diagnóstico</li>
           <li>En sexo: <kbd>M</kbd> masculino, <kbd>F</kbd> femenino</li>
-          <li><kbd>{MOD}</kbd>+<kbd>Enter</kbd> guardar</li>
+          <li><kbd>{MOD}</kbd>+<kbd>Enter</kbd> guardar, <kbd>Alt</kbd>+<kbd>E</kbd> dejar pendiente</li>
           <li><kbd>Esc</kbd> {isEdit ? 'cancelar' : 'limpiar'}</li>
           <li><kbd>F2</kbd> folio, <kbd>Alt</kbd>+<kbd>F</kbd> sin folio</li>
           <li><kbd>Alt</kbd>+<kbd>V</kbd> visita, <kbd>Alt</kbd>+<kbd>T</kbd> tipo, <kbd>Alt</kbd>+<kbd>M</kbd> monto</li>

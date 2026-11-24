@@ -52,3 +52,11 @@ ON CONFLICT (tipo) DO UPDATE SET monto = EXCLUDED.monto, updated_at = NOW();
 DROP INDEX IF EXISTS public.uq_consultas_folio;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_consultas_folio ON public.consultas (LOWER(folio))
     WHERE UPPER(TRIM(folio)) <> 'SIN FOLIO';
+
+-- Estado del registro: 'pendiente' mientras el paciente sigue en la clínica
+-- (aún no se sabe si fue corta estancia u hospitalización), 'terminado' al irse
+ALTER TABLE public.consultas
+    ADD COLUMN IF NOT EXISTS estado TEXT NOT NULL DEFAULT 'terminado';
+ALTER TABLE public.consultas DROP CONSTRAINT IF EXISTS consultas_estado_check;
+ALTER TABLE public.consultas ADD CONSTRAINT consultas_estado_check CHECK (estado IN ('pendiente', 'terminado'));
+CREATE INDEX IF NOT EXISTS idx_consultas_pendientes ON public.consultas (fecha) WHERE estado = 'pendiente';

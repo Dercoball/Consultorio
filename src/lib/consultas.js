@@ -267,8 +267,11 @@ export const observacionesDe = (c) => {
   return parts.join('. ');
 };
 
+/** Un registro queda pendiente mientras el paciente no se ha ido (aún no se sabe si fue corta estancia u hospitalización). */
+export const esPendiente = (c) => c?.estado === 'pendiente';
+
 /** Arma los campos a guardar de una consulta a partir del formulario. */
-export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, diagnostico = '', doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp }) => {
+export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, diagnostico = '', doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
   const p = calcularPago({ tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp });
   return {
     folio: String(folio).trim(),
@@ -291,6 +294,7 @@ export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, d
     dias_hospitalizacion: p.dias,
     monto_dias_hosp: p.montoDiasHosp,
     total: p.total,
+    estado: estado === 'pendiente' ? 'pendiente' : 'terminado',
   };
 };
 
@@ -361,6 +365,27 @@ export const fetchConsultas = async (desde, hasta) => {
     return [];
   }
   return readDemo().filter(c => c.fecha >= desde && c.fecha <= hasta).sort(sortByFechaHora);
+};
+
+/** Todos los registros pendientes, de cualquier fecha (los más antiguos primero). */
+export const fetchPendientes = async () => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('consultas')
+        .select('*')
+        .eq('estado', 'pendiente')
+        .order('fecha', { ascending: true })
+        .order('hora', { ascending: true });
+      if (!error && data) return data;
+      console.error('No se pudieron leer los pendientes de Supabase:', error?.message);
+    } catch (e) {
+      console.error('No se pudieron leer los pendientes de Supabase:', e);
+    }
+    return [];
+  }
+  return readDemo().filter(esPendiente).sort(sortByFechaHora);
 };
 
 /** Folio de los registros que no tienen uno; puede repetirse. */

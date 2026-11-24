@@ -595,6 +595,11 @@ export default function PayrollView({
                           ))}
                         </ul>
                       )}
+                      {doc.pendientes > 0 && (
+                        <p className="rule-note form-hint">
+                          {doc.pendientes} {doc.pendientes === 1 ? 'registro pendiente' : 'registros pendientes'}: el paciente no se ha ido y el tipo de pago puede cambiar.
+                        </p>
+                      )}
                       {doc.turnosFueraDeDia > 0 && (
                         <p className="rule-note form-hint">{doc.turnosFueraDeDia} {doc.turnosFueraDeDia === 1 ? 'turno' : 'turnos'} de 24 h fuera de los días del tabulador.</p>
                       )}

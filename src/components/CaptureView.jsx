@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Trash2, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
-import { fetchConsultas, deleteConsulta, totalDe, extrasDe, extrasMonto, VISITA_LABELS, SEXO_LABELS } from '../lib/consultas';
-import { toISODate, addDays, longDate, resumenTipos } from '../lib/payroll';
+import { Trash2, ChevronLeft, ChevronRight, Pencil, Hourglass, CheckCircle2 } from 'lucide-react';
+import { fetchConsultas, fetchPendientes, deleteConsulta, totalDe, extrasDe, extrasMonto, esPendiente, VISITA_LABELS, SEXO_LABELS } from '../lib/consultas';
+import { toISODate, addDays, longDate, shortDate, resumenTipos } from '../lib/payroll';
 import ConsultaForm, { TipoLabel, money } from './ConsultaForm';
 
 export default function CaptureView({ doctors, honorarios, onNotify }) {
@@ -9,9 +9,12 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
   const [fecha, setFecha] = useState(today);
   const [consultas, setConsultas] = useState([]);
   const [editing, setEditing] = useState(null);
+  const [pendientes, setPendientes] = useState([]);
 
   const load = useCallback(async () => {
-    setConsultas(await fetchConsultas(fecha, fecha));
+    const [dia, pend] = await Promise.all([fetchConsultas(fecha, fecha), fetchPendientes()]);
+    setConsultas(dia);
+    setPendientes(pend);
   }, [fecha]);
 
   useEffect(() => { load(); }, [load]);
@@ -60,6 +63,36 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
         onNotify={onNotify}
       />
 
+      {pendientes.length > 0 && (
+        <section className="panel pendientes-panel" aria-labelledby="pendientes-title">
+          <div className="panel-bar">
+            <h2 className="panel-title" id="pendientes-title">
+              <Hourglass size={16} aria-hidden="true" />
+              {pendientes.length} {pendientes.length === 1 ? 'paciente pendiente' : 'pacientes pendientes'}
+            </h2>
+            <span className="muted">Termínalos cuando se vaya el paciente, con el tipo de pago que corresponda.</span>
+          </div>
+          <ul className="pendientes-list">
+            {pendientes.map(c => (
+              <li key={c.id} className={editing?.id === c.id ? 'is-editing' : ''}>
+                <span className="num strong">{c.folio}</span>
+                <span className="pend-main">
+                  <span className="cell-main">{c.paciente}</span>
+                  <span className="cell-sub">
+                    {c.doctor_name}, {c.fecha === today ? 'hoy' : shortDate(c.fecha)} a las <span className="num">{c.hora?.slice(0, 5)}</span>
+                  </span>
+                </span>
+                <TipoLabel tipo={c.tipo} />
+                <button type="button" className="btn btn-terminar-sm" onClick={() => startEdit(c)}>
+                  <CheckCircle2 size={14} aria-hidden="true" />
+                  Terminar
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="panel">
         <div className="panel-bar">
           <div className="date-nav capture-date">
@@ -82,6 +115,7 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
               <tr>
                 <th>Folio</th>
                 <th>Hora</th>
+                <th>Estado</th>
                 <th>Paciente</th>
                 <th>Médico</th>
                 <th>Tipo de pago</th>
@@ -93,7 +127,7 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
             <tbody>
               {consultas.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="empty">
+                  <td colSpan={9} className="empty">
                     <strong>Sin registros este día</strong>
                     Captura el primero con el formulario de arriba.
                   </td>
@@ -102,9 +136,14 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
                 consultas.map(c => {
                   const extras = extrasDe(c);
                   return (
-                    <tr key={c.id} className={`row ${editing?.id === c.id ? 'row-editing' : ''}`}>
+                    <tr key={c.id} className={`row ${editing?.id === c.id ? 'row-editing' : ''} ${esPendiente(c) ? 'row-pendiente' : 'row-terminado'}`}>
                       <td className="shrink num strong st-lead">{c.folio}</td>
                       <td className="shrink num st-a st-late" data-label="Hora">{c.hora?.slice(0, 5)}</td>
+                      <td className="shrink st-late" data-label="Estado">
+                        {esPendiente(c)
+                          ? <span className="estado estado-pendiente"><Hourglass size={13} aria-hidden="true" />Pendiente</span>
+                          : <span className="estado estado-terminado"><CheckCircle2 size={13} aria-hidden="true" />Terminado</span>}
+                      </td>
                       <td className="st-main">
                         <span className="cell-main">{c.paciente}</span>
                         {(c.visita || c.sexo) && <span className="cell-sub">{[SEXO_LABELS[c.sexo], VISITA_LABELS[c.visita]].filter(Boolean).join(', ')}</span>}
@@ -142,7 +181,7 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
             {consultas.length > 0 && (
               <tfoot>
                 <tr>
-                  <td colSpan={5} className="total-label">{resumenTipos(consultas)}</td>
+                  <td colSpan={6} className="total-label">{resumenTipos(consultas)}</td>
                   <td className="total-label">Total del día</td>
                   <td className="total-value">{money(totalDia)}</td>
                   <td />
