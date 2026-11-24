@@ -248,6 +248,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       medicoRef.current?.focus();
       return;
     }
+    if (!sexo) { setError('Marca el sexo del paciente: M masculino o F femenino.'); focusSexo(); return; }
     if (!validAmount(monto)) {
       setError(Number(monto) < 0
         ? `El total al médico no puede ser menor que los extras (${money(montoExtras)}).`
@@ -435,7 +436,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           </datalist>
         </div>
 
-        <fieldset className="capture-sexo" ref={sexoRef} onKeyDown={handleSexoKeyDown}>
+        <fieldset className="capture-sexo is-required" ref={sexoRef} onKeyDown={handleSexoKeyDown}>
           <legend className="form-label">Sexo</legend>
           <div className="sexo-row">
             {Object.entries(SEXO_LABELS).map(([v, label]) => (
@@ -455,7 +456,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             onChange={(e) => setDiagnostico(e.target.value)} autoComplete="off" />
         </div>
 
-        <fieldset className="capture-visita">
+        <fieldset className="capture-visita is-required">
           <legend className="form-label">Visita</legend>
           <div className="radio-row">
             {Object.entries(VISITA_LABELS).map(([v, label]) => (

@@ -1828,3 +1828,18 @@ kbd {
   .hoja-dia { break-inside: avoid-page; }
   .hoja-dia-head th { background: #eee !important; color: #000; }
 }
+
+/* Sexo y visita obligatorios: leyenda y casillas en verde */
+.capture-grid .is-required > legend.form-label { color: var(--green); font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.capture-grid .is-required > legend.form-label::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  flex-shrink: 0;
+}
+.capture-sexo.is-required .sexo-option { border-color: var(--green); }
+.capture-sexo.is-required .sexo-option.checked { border-color: var(--green); background: color-mix(in srgb, var(--green) 12%, var(--sheet)); }
+.capture-sexo.is-required .sexo-option.checked .sexo-check { border-color: var(--green); background: var(--green); }
+.capture-visita.is-required .radio input { accent-color: var(--green); }
