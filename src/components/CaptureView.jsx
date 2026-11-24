@@ -139,7 +139,7 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
                     <tr key={c.id} className={`row ${editing?.id === c.id ? 'row-editing' : ''} ${esPendiente(c) ? 'row-pendiente' : 'row-terminado'}`}>
                       <td className="shrink num strong st-lead">{c.folio}</td>
                       <td className="shrink num st-a st-late" data-label="Hora">{c.hora?.slice(0, 5)}</td>
-                      <td className="shrink st-late" data-label="Estado">
+                      <td className="shrink st-b st-late" data-label="Estado">
                         {esPendiente(c)
                           ? <span className="estado estado-pendiente"><Hourglass size={13} aria-hidden="true" />Pendiente</span>
                           : <span className="estado estado-terminado"><CheckCircle2 size={13} aria-hidden="true" />Terminado</span>}
@@ -150,7 +150,7 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
                         {c.diagnostico && <span className="cell-sub">{c.diagnostico}</span>}
                       </td>
                       <td>{c.doctor_name}</td>
-                      <td className="st-b st-late" data-label="Tipo de pago">
+                      <td className="st-late" data-label="Tipo de pago">
                         <TipoLabel tipo={c.tipo} />
                         <span className="cell-sub num">{money(c.honorario)}</span>
                       </td>

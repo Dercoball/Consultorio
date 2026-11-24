@@ -274,24 +274,24 @@ function NominaSheet({ doctor, monday, onEditConsulta, onDeleteConsulta, onEditT
                     <tr><td colSpan={esTurno ? 5 : 6} className="muted sheet-empty">Sin registros</td></tr>
                   ) : lineas.map((l, i) => (
                     <tr key={`${l.ref.id}-${i}`} className="row">
-                      <td className="shrink num">{ddmmyy(l.fecha)}</td>
+                      <td className="shrink num sh-fecha">{ddmmyy(l.fecha)}</td>
                       {esTurno ? (
                         <>
-                          <td>{l.turno}</td>
-                          <td>
+                          <td className="sh-nombre">{l.turno}</td>
+                          <td className="sh-servicio">
                             {l.guardia}
                             {l.fueraDeDia && <span className="cell-sub rule-note">Fuera de los días del tabulador</span>}
                           </td>
                         </>
                       ) : (
                         <>
-                          <td className="shrink num">{l.folio}</td>
-                          <td>{String(l.nombre || '').toUpperCase()}</td>
-                          <td>{l.servicio}</td>
+                          <td className="shrink num sh-folio">{l.folio}</td>
+                          <td className="sh-nombre">{String(l.nombre || '').toUpperCase()}</td>
+                          <td className="sh-servicio">{l.servicio}</td>
                         </>
                       )}
-                      <td className={`right cell-money ${l.monto ? '' : 'fee-missing'}`}>{money(l.monto)}</td>
-                      <td className="shrink right">
+                      <td className={`right cell-money sh-monto ${l.monto ? '' : 'fee-missing'}`}>{money(l.monto)}</td>
+                      <td className="shrink right sh-acc">
                         <div className="cell-actions">
                           {esTurno ? (
                             <>
