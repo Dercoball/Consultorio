@@ -474,7 +474,7 @@ export const createDoctor = async (doctorData) => {
   const demo = getLocalDemoData();
   const exists = demo.doctors.some(d => d.full_name.trim().toLowerCase() === doctorData.full_name.trim().toLowerCase());
   if (exists) return { success: false, error: 'Ya existe un médico con ese nombre.' };
-  const newDoctor = { is_active: true, ...doctorData, id: `d-${Date.now()}` };
+  const newDoctor = { is_active: true, ...doctorData, id: `d-${globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random().toString(36).slice(2)}` };
   demo.doctors.push(newDoctor);
   saveLocalDemoData('doctors', demo.doctors);
   return { success: true, data: newDoctor };

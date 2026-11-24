@@ -1,38 +1,64 @@
 // ================================================================
-// Captura de consultas para la nómina de médicos
-// Folio (lo escribe recepción), fecha, paciente, médico, tipo de pago
-// y extras (programación de cirugía, puntos de sutura).
+// Captura de consultas y turnos para la nómina de médicos
+// Basado en "Honorarios médico general 2026 (50 %)" y en el formato
+// de nómina semanal de la clínica.
 //
-// Reglas:
-// - Consulta general o nocturna: la decide la hora (nocturna de 20:00 a 07:59).
-// - Puntos de sutura: monto por punto (55 por omisión), de 1 a 25 puntos.
-// - Con 3 o más puntos de sutura no se paga la consulta general/nocturna.
+// Reglas del tabulador:
+// - Consulta general de 07:00 a 21:59; nocturna de 22:00 a 06:59 (la decide la hora).
+// - Sutura: $55 por punto; a partir del 5.º punto no se paga la consulta.
+// - Hospitalización por día: $150 cada 24 h, solo si el ingreso lo captó el
+//   médico de guardia (no externos, no pacientes del Dr. López Victoria,
+//   no pacientes quirúrgicos).
+// - Turnos de 24 h: el tabulador los limita a lunes, miércoles, viernes y
+//   sábado; el sistema avisa pero no bloquea (hay casos reales en otros días).
 // - Los montos se congelan al capturar.
 // ================================================================
 import { getClient } from './supabase';
 
 const DEMO_KEY = 'elrosario_demo_consultas';
+const TURNOS_KEY = 'elrosario_demo_turnos';
 const FEES_KEY = 'elrosario_demo_honorarios';
 
-export const NIGHT_START = 20; // 20:00
-export const NIGHT_END = 8;    // hasta 07:59
+export const NIGHT_START = 22; // 22:00
+export const NIGHT_END = 7;    // hasta 06:59
 
-/** 'nocturna' si la hora (HH:MM) cae entre 20:00 y 07:59; si no, 'general'. */
+/** 'nocturna' si la hora (HH:MM) cae entre 22:00 y 06:59; si no, 'general'. */
 export const detectTipo = (hhmm) => {
   const hour = Number(String(hhmm).slice(0, 2));
   return hour >= NIGHT_START || hour < NIGHT_END ? 'nocturna' : 'general';
 };
 
+export const HORARIO_LABELS = {
+  general: 'de 07:00 a 21:59',
+  nocturna: 'de 22:00 a 06:59',
+};
+
 /** Tipos de pago, en el orden en que aparecen en la captura. */
-export const TIPOS_PAGO = ['general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia'];
+export const TIPOS_PAGO = ['general', 'nocturna', 'corta_estancia', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado'];
 
 export const TIPO_LABELS = {
   general: 'Consulta general',
   nocturna: 'Consulta nocturna',
-  hospitalizacion: 'Hospitalización',
+  corta_estancia: 'Corta estancia',
+  hospitalizacion: 'Ingreso hospitalario',
   cirugia_programada: 'Cirugía programada',
   ingreso_programado: 'Ingreso programado',
-  corta_estancia: 'Corta estancia',
+};
+
+/** Texto del servicio como aparece en la nómina de la clínica. */
+export const SERVICIO_NOMINA = {
+  general: 'CONSULTA GENERAL',
+  nocturna: 'CONSULTA NOCTURNA',
+  corta_estancia: 'CE',
+  hospitalizacion: 'HOSPITALIZACION',
+  cirugia_programada: 'CX PROGRAMADA',
+  ingreso_programado: 'INGRESO PROGRAMADO',
+};
+
+export const TIPO_NOTAS = {
+  hospitalizacion: 'Ingreso captado en consulta o por el médico de hospitalización.',
+  cirugia_programada: 'Ingreso programado de cirugía.',
+  ingreso_programado: 'Ingreso programado (cirugías y rentas).',
 };
 
 export const VISITA_LABELS = { primera_vez: 'Primera vez', subsecuente: 'Subsecuente' };
@@ -40,78 +66,175 @@ export const VISITA_LABELS = { primera_vez: 'Primera vez', subsecuente: 'Subsecu
 export const isConsulta = (tipo) => tipo === 'general' || tipo === 'nocturna';
 
 export const MAX_PUNTOS_SUTURA = 25;
-export const PUNTOS_SIN_CONSULTA = 3;
+export const PUNTOS_SIN_CONSULTA = 5;
+export const MAX_DIAS_HOSP = 30;
+
+/** Procedimientos del tabulador. */
+export const PROCEDIMIENTOS = [
+  { clave: 'reanimacion', nombre: 'Reanimación cardiopulmonar (segundo reanimador)', monto: 500 },
+  { clave: 'reanimacion_intubacion', nombre: 'Reanimación + intubación endotraqueal', monto: 1200 },
+  { clave: 'lavado_oidos_1', nombre: 'Lavado de oídos (1)', monto: 90 },
+  { clave: 'lavado_oidos_2', nombre: 'Lavado de oídos (2)', monto: 140 },
+  { clave: 'retiro_una', nombre: 'Retiro de uña', monto: 150 },
+  { clave: 'retiro_diu', nombre: 'Retiro de DIU', monto: 250 },
+  { clave: 'lavado_ocular', nombre: 'Lavado ocular', monto: 125 },
+  { clave: 'sonda_foley', nombre: 'Colocación de sonda Foley', monto: 100 },
+  { clave: 'tapon_nasal', nombre: 'Tapón nasal', monto: 75 },
+  { clave: 'col_dispositivo', nombre: 'Colocación de dispositivo', monto: 250 },
+  { clave: 'col_implante', nombre: 'Colocación de implante', monto: 250 },
+  { clave: 'retiro_implante', nombre: 'Retiro de implante', monto: 250 },
+  { clave: 'certificado_laboral', nombre: 'Certificado laboral', monto: 100 },
+  { clave: 'certificado_medico', nombre: 'Certificado médico', monto: 75 },
+  { clave: 'paracentesis', nombre: 'Paracentesis', monto: 500 },
+  { clave: 'ferula', nombre: 'Colocación de férula', monto: 350 },
+];
+export const procKey = (clave) => `proc_${clave}`;
+export const procedimientoNombre = (clave) => PROCEDIMIENTOS.find(p => p.clave === clave)?.nombre || clave;
+
+/**
+ * Turnos de guardia, como en la nómina: TURNO (quién) y GUARDIA (cuál).
+ * dias: días que marca el tabulador (0 = domingo … 6 = sábado); solo se avisa.
+ */
+export const TURNOS = [
+  { clave: 'turno_matutino', nombre: 'Médico de guardia, matutino (09:00 a 21:00)', turno: 'MEDICO DE GUARDIA', guardia: 'MATUTINO', monto: 200, dias: null },
+  { clave: 'turno_nocturno', nombre: 'Médico de guardia, nocturno (21:00 a 09:00)', turno: 'MEDICO DE GUARDIA', guardia: 'NOCTURNO', monto: 250, dias: null },
+  { clave: 'turno_24h', nombre: 'Médico de guardia, 24 h', turno: 'MEDICO DE GUARDIA', guardia: '24 HRS', monto: 300, dias: [1, 3, 5, 6] },
+  { clave: 'turno_hosp_24h', nombre: 'Médico de hospitalización, 24 h', turno: 'MEDICO DE HOSPITALIZACION', guardia: '24 HRS', monto: 1500, dias: [1, 3, 5, 6] },
+  { clave: 'turno_apoyo', nombre: 'Médico de apoyo', turno: 'MEDICO DE APOYO', guardia: 'APOYO', monto: 300, dias: null },
+];
+export const DIAS_24H_LABEL = 'lunes, miércoles, viernes y sábado';
+export const turnoInfo = (clave) => TURNOS.find(t => t.clave === clave) || { clave, nombre: clave, turno: clave, guardia: '' };
+export const turnoEnDiaTabulador = (clave, isoDate) => {
+  const t = TURNOS.find(x => x.clave === clave);
+  if (!t?.dias || !isoDate) return true;
+  return t.dias.includes(new Date(isoDate + 'T00:00:00').getDay());
+};
 
 /** Conceptos con monto configurable en Nómina > Honorarios. */
 export const CONCEPTOS = [
   ...TIPOS_PAGO,
   'programacion_cirugia',
   'punto_sutura',
-  'procedimiento',
+  'dia_hospitalizacion',
+  ...PROCEDIMIENTOS.map(p => procKey(p.clave)),
+  ...TURNOS.map(t => t.clave),
 ];
 
 export const CONCEPTO_LABELS = {
   ...TIPO_LABELS,
   programacion_cirugia: 'Programación de cirugía',
-  punto_sutura: 'Punto de sutura (por punto)',
-  procedimiento: 'Procedimientos (monto base)',
+  punto_sutura: 'Sutura, por punto',
+  dia_hospitalizacion: 'Hospitalización, por día',
+  ...Object.fromEntries(PROCEDIMIENTOS.map(p => [procKey(p.clave), p.nombre])),
+  ...Object.fromEntries(TURNOS.map(t => [t.clave, t.nombre])),
 };
 
-// Montos iniciales. Consulta general/nocturna y punto de sutura son los reales de la clínica;
-// el resto son ejemplos del modo demo (en Supabase arrancan en 0).
-const DEFAULT_FEES = {
-  general: 125,   // precio real indicado por la clínica
-  nocturna: 150,  // precio real indicado por la clínica
-  hospitalizacion: 600,
-  cirugia_programada: 3000,
-  ingreso_programado: 500,
-  corta_estancia: 400,
-  programacion_cirugia: 300,
+/** Precios del tabulador 2026 ("Programación de cirugía" y "Médico de apoyo" no vienen en él). */
+export const DEFAULT_FEES = {
+  general: 125,
+  nocturna: 150,
+  corta_estancia: 180,
+  hospitalizacion: 500,
+  cirugia_programada: 300,
+  ingreso_programado: 300,
+  programacion_cirugia: 0,
   punto_sutura: 55,
-  procedimiento: 350,
+  dia_hospitalizacion: 150,
+  ...Object.fromEntries(PROCEDIMIENTOS.map(p => [procKey(p.clave), p.monto])),
+  ...Object.fromEntries(TURNOS.map(t => [t.clave, t.monto])),
 };
 
 /**
- * Calcula el pago al médico.
- * baseManual: monto escrito a mano para el tipo de pago (null = el configurado).
+ * Calcula el pago al médico por un registro.
+ * baseManual: monto escrito a mano para el tipo de pago (null = el del tabulador).
+ * procedimientos: lista de claves (se permiten repetidas).
  */
-export const calcularPago = ({ tipo, fees, programacion = false, puntos = 0, baseManual = null, procedimiento = false, procedimientoManual = null }) => {
+export const calcularPago = ({ tipo, fees, programacion = false, puntos = 0, baseManual = null, procedimientos = [], diasHosp = 0 }) => {
   const n = Math.max(0, Math.min(MAX_PUNTOS_SUTURA, Number(puntos) || 0));
+  const d = Math.max(0, Math.min(MAX_DIAS_HOSP, Number(diasHosp) || 0));
   const anulaConsulta = isConsulta(tipo) && n >= PUNTOS_SIN_CONSULTA;
   const baseSugerida = anulaConsulta ? 0 : (Number(fees?.[tipo]) || 0);
   const base = baseManual !== null && baseManual !== undefined && baseManual !== '' ? Number(baseManual) : baseSugerida;
   const montoProgramacion = programacion ? (Number(fees?.programacion_cirugia) || 0) : 0;
   const montoSutura = n * (Number(fees?.punto_sutura) || 0);
-  const procedimientoSugerido = Number(fees?.procedimiento) || 0;
-  const montoProcedimiento = !procedimiento ? 0
-    : (procedimientoManual !== null && procedimientoManual !== undefined && procedimientoManual !== '' ? Number(procedimientoManual) : procedimientoSugerido);
+  const procedimientosDetalle = procedimientos.map(clave => ({
+    clave,
+    nombre: procedimientoNombre(clave),
+    monto: Number(fees?.[procKey(clave)]) || 0,
+  }));
+  const montoProcedimientos = procedimientosDetalle.reduce((s, p) => s + p.monto, 0);
+  const montoDiasHosp = d * (Number(fees?.dia_hospitalizacion) || 0);
   return {
     puntos: n,
+    dias: d,
     anulaConsulta,
     baseSugerida,
     base,
     montoProgramacion,
     montoSutura,
-    procedimientoSugerido,
-    montoProcedimiento,
-    total: base + montoProgramacion + montoSutura + montoProcedimiento,
+    procedimientosDetalle,
+    montoProcedimientos,
+    montoDiasHosp,
+    total: base + montoProgramacion + montoSutura + montoProcedimientos + montoDiasHosp,
   };
 };
 
-/** Total pagado al médico por una consulta guardada (compatible con registros anteriores). */
+/** Monto de extras guardado en un registro (compatible con registros anteriores). */
+export const extrasMonto = (c) =>
+  (Number(c.monto_programacion) || 0) + (Number(c.monto_sutura) || 0) +
+  (Number(c.monto_procedimiento) || 0) + (Number(c.monto_dias_hosp) || 0);
+
+/** Total pagado al médico por una consulta guardada. */
 export const totalDe = (c) => {
   if (c.total !== undefined && c.total !== null && c.total !== '') return Number(c.total) || 0;
-  return (Number(c.honorario) || 0) + (Number(c.monto_programacion) || 0) + (Number(c.monto_sutura) || 0) + (Number(c.monto_procedimiento) || 0);
+  return (Number(c.honorario) || 0) + extrasMonto(c);
 };
 
-/** Descripción corta de los extras: "Programación de cirugía, 4 puntos de sutura". */
+/** Procedimientos guardados en un registro como [{clave, nombre, monto}]. */
+export const procedimientosGuardados = (c) => {
+  if (!Array.isArray(c.procedimientos)) return [];
+  return c.procedimientos.map(p => (typeof p === 'string'
+    ? { clave: p, nombre: procedimientoNombre(p), monto: 0 }
+    : p));
+};
+
+/** Descripción corta de los extras. */
 export const extrasDe = (c) => {
   const parts = [];
   if (c.programacion_cirugia) parts.push('Programación de cirugía');
   const p = Number(c.puntos_sutura) || 0;
   if (p > 0) parts.push(`${p} ${p === 1 ? 'punto' : 'puntos'} de sutura`);
-  if (c.procedimiento) parts.push('Procedimientos');
+  const procs = procedimientosGuardados(c);
+  if (procs.length) parts.push(...procs.map(x => x.nombre));
+  else if (c.procedimiento) parts.push('Procedimientos');
+  const d = Number(c.dias_hospitalizacion) || 0;
+  if (d > 0) parts.push(`${d} ${d === 1 ? 'día' : 'días'} de hospitalización`);
   return parts.join(', ');
+};
+
+/** Arma los campos a guardar de una consulta a partir del formulario. */
+export const construirConsulta = ({ folio, fecha, hora, paciente, doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp }) => {
+  const p = calcularPago({ tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp });
+  return {
+    folio: String(folio).trim(),
+    fecha,
+    hora,
+    paciente: String(paciente).trim(),
+    doctor_name,
+    visita,
+    tipo,
+    honorario: p.base,
+    programacion_cirugia: Boolean(programacion),
+    monto_programacion: p.montoProgramacion,
+    puntos_sutura: p.puntos,
+    monto_sutura: p.montoSutura,
+    procedimientos: p.procedimientosDetalle,
+    procedimiento: p.procedimientosDetalle.length > 0,
+    monto_procedimiento: p.montoProcedimientos,
+    dias_hospitalizacion: p.dias,
+    monto_dias_hosp: p.montoDiasHosp,
+    total: p.total,
+  };
 };
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -121,31 +244,26 @@ const isoDaysAgo = (n) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 };
 
-const demoRow = (c) => {
-  const pago = calcularPago({ tipo: c.tipo, fees: DEFAULT_FEES, programacion: c.programacion_cirugia, puntos: c.puntos_sutura, procedimiento: c.procedimiento });
-  return {
-    programacion_cirugia: false,
-    puntos_sutura: 0,
-    procedimiento: false,
-    visita: 'primera_vez',
-    ...c,
-    monto_procedimiento: pago.montoProcedimiento,
-    honorario: pago.base,
-    monto_programacion: pago.montoProgramacion,
-    monto_sutura: pago.montoSutura,
-    total: pago.total,
-  };
-};
+const demoRow = (c) => construirConsulta({
+  visita: 'primera_vez',
+  programacion: false,
+  puntos: 0,
+  procedimientos: [],
+  diasHosp: 0,
+  ...c,
+  fees: DEFAULT_FEES,
+});
 
-// Datos demo: algunas consultas de la semana pasada y de hoy
+// Datos demo: algunos registros de la semana pasada y de hoy
 const seedDemo = () => [
-  { folio: 'A-1001', fecha: isoDaysAgo(6), hora: '10:15', paciente: 'Valentina Reyes Gómez', visita: 'subsecuente', doctor_name: 'Dra. Natziely López López', tipo: 'general' },
-  { folio: 'A-1002', fecha: isoDaysAgo(6), hora: '22:40', paciente: 'Jorge Luis Hernández', doctor_name: 'Dr. H. Jorge López Victoria', tipo: 'nocturna', puntos_sutura: 4 },
-  { folio: 'A-1003', fecha: isoDaysAgo(5), hora: '12:05', paciente: 'Carlos Eduardo Mendoza', doctor_name: 'Dr. César Domingo Iñiguez Anaya', tipo: 'general', programacion_cirugia: true },
-  { folio: 'A-1004', fecha: isoDaysAgo(4), hora: '02:30', paciente: 'Mariana Torres Silva', doctor_name: 'Dr. H. Jorge López Victoria', tipo: 'nocturna' },
-  { folio: 'A-1005', fecha: isoDaysAgo(3), hora: '17:50', paciente: 'Rosa María Gutiérrez', visita: 'subsecuente', doctor_name: 'Dra. Natziely López López', tipo: 'general', puntos_sutura: 2, procedimiento: true },
-  { folio: 'A-1006', fecha: isoDaysAgo(2), hora: '09:15', paciente: 'Luis Ángel Pacheco', doctor_name: 'Dr. César Domingo Iñiguez Anaya', tipo: 'cirugia_programada' },
-  { folio: 'A-1007', fecha: isoDaysAgo(0), hora: '09:20', paciente: 'Fernanda Ruiz Castro', doctor_name: 'Dr. César Domingo Iñiguez Anaya', tipo: 'general' },
+  { folio: '1001', fecha: isoDaysAgo(6), hora: '10:15', paciente: 'Valentina Reyes Gómez', doctor_name: 'Dra. Natziely López López', tipo: 'general', visita: 'subsecuente' },
+  { folio: '1002', fecha: isoDaysAgo(6), hora: '23:40', paciente: 'Jorge Luis Hernández', doctor_name: 'Dra. Natziely López López', tipo: 'nocturna', puntos: 6 },
+  { folio: '1003', fecha: isoDaysAgo(5), hora: '12:05', paciente: 'Carlos Eduardo Mendoza', doctor_name: 'Dr. César Domingo Iñiguez Anaya', tipo: 'general', procedimientos: ['ferula'] },
+  { folio: '1004', fecha: isoDaysAgo(5), hora: '15:30', paciente: 'Gabriela García Reyes', doctor_name: 'Dra. Natziely López López', tipo: 'corta_estancia' },
+  { folio: '1005', fecha: isoDaysAgo(4), hora: '02:30', paciente: 'Mariana Torres Silva', doctor_name: 'Dra. Natziely López López', tipo: 'hospitalizacion', diasHosp: 2 },
+  { folio: '1006', fecha: isoDaysAgo(3), hora: '17:50', paciente: 'Rosa María Gutiérrez', doctor_name: 'Dra. Natziely López López', tipo: 'general', visita: 'subsecuente', puntos: 2, procedimientos: ['certificado_medico'] },
+  { folio: '1007', fecha: isoDaysAgo(2), hora: '09:15', paciente: 'Luis Ángel Pacheco', doctor_name: 'Dr. César Domingo Iñiguez Anaya', tipo: 'cirugia_programada', programacion: true },
+  { folio: '1008', fecha: isoDaysAgo(0), hora: '09:20', paciente: 'Fernanda Ruiz Castro', doctor_name: 'Dr. César Domingo Iñiguez Anaya', tipo: 'general' },
 ].map((c, i) => ({ ...demoRow(c), id: `c-${i + 1}`, created_at: new Date().toISOString() }));
 
 const readDemo = () => {
@@ -157,7 +275,10 @@ const readDemo = () => {
 };
 const writeDemo = (rows) => localStorage.setItem(DEMO_KEY, JSON.stringify(rows));
 
-const sortByFechaHora = (a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora);
+/** Identificador único local (los de Date.now() pueden repetirse en el mismo milisegundo). */
+const newId = (prefix) => `${prefix}-${(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`)}`;
+
+const sortByFechaHora = (a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || ''));
 
 // ---------------------------------------------------------------
 // Consultas
@@ -183,6 +304,8 @@ export const fetchConsultas = async (desde, hasta) => {
   return readDemo().filter(c => c.fecha >= desde && c.fecha <= hasta).sort(sortByFechaHora);
 };
 
+const folioDuplicado = (folio) => `El folio ${folio} ya está capturado.`;
+
 export const createConsulta = async (consulta) => {
   const folio = consulta.folio.trim();
   const client = getClient();
@@ -190,7 +313,7 @@ export const createConsulta = async (consulta) => {
     try {
       const { data, error } = await client.from('consultas').insert([{ ...consulta, folio }]).select().single();
       if (!error && data) return { success: true, data };
-      if (error?.code === '23505') return { success: false, error: `El folio ${folio} ya está capturado.` };
+      if (error?.code === '23505') return { success: false, error: folioDuplicado(folio) };
       return { success: false, error: error?.message };
     } catch (e) {
       return { success: false, error: e.message };
@@ -199,33 +322,38 @@ export const createConsulta = async (consulta) => {
 
   const rows = readDemo();
   if (rows.some(c => c.folio.toLowerCase() === folio.toLowerCase())) {
-    return { success: false, error: `El folio ${folio} ya está capturado.` };
+    return { success: false, error: folioDuplicado(folio) };
   }
-  const nueva = { ...consulta, folio, id: `c-${Date.now()}`, created_at: new Date().toISOString() };
+  const nueva = { ...consulta, folio, id: newId('c'), created_at: new Date().toISOString() };
   rows.push(nueva);
   writeDemo(rows);
   return { success: true, data: nueva };
 };
 
-/** Corrige tipo y/o honorario de una consulta ya capturada. */
+/** Actualiza una consulta guardada (cualquier campo). */
 export const updateConsulta = async (id, fields) => {
-  const allowed = {};
-  if (fields.tipo !== undefined) allowed.tipo = fields.tipo;
-  if (fields.honorario !== undefined) allowed.honorario = Number(fields.honorario) || 0;
-  if (fields.total !== undefined) allowed.total = Number(fields.total) || 0;
+  const clean = { ...fields };
+  delete clean.id;
+  delete clean.created_at;
+  if (clean.folio !== undefined) clean.folio = String(clean.folio).trim();
   const client = getClient();
   if (client) {
     try {
-      const { data, error } = await client.from('consultas').update(allowed).eq('id', id).select().single();
+      const { data, error } = await client.from('consultas').update(clean).eq('id', id).select().single();
       if (!error) return { success: true, data };
+      if (error?.code === '23505') return { success: false, error: folioDuplicado(clean.folio) };
       return { success: false, error: error?.message };
     } catch (e) {
       return { success: false, error: e.message };
     }
   }
-  const rows = readDemo().map(c => (c.id === id ? { ...c, ...allowed } : c));
-  writeDemo(rows);
-  return { success: true, data: rows.find(c => c.id === id) };
+  const rows = readDemo();
+  if (clean.folio && rows.some(c => c.id !== id && c.folio.toLowerCase() === clean.folio.toLowerCase())) {
+    return { success: false, error: folioDuplicado(clean.folio) };
+  }
+  const next = rows.map(c => (c.id === id ? { ...c, ...clean } : c));
+  writeDemo(next);
+  return { success: true, data: next.find(c => c.id === id) };
 };
 
 export const deleteConsulta = async (id) => {
@@ -244,7 +372,95 @@ export const deleteConsulta = async (id) => {
 };
 
 // ---------------------------------------------------------------
-// Honorarios por tipo (iguales para todos los médicos)
+// Turnos de guardia
+// ---------------------------------------------------------------
+const seedTurnos = () => [
+  { fecha: isoDaysAgo(6), doctor_name: 'Dra. Natziely López López', tipo: 'turno_apoyo' },
+  { fecha: isoDaysAgo(5), doctor_name: 'Dra. Natziely López López', tipo: 'turno_24h' },
+  { fecha: isoDaysAgo(4), doctor_name: 'Dr. H. Jorge López Victoria', tipo: 'turno_nocturno' },
+].map((t, i) => ({ ...t, monto: DEFAULT_FEES[t.tipo], id: `t-${i + 1}`, created_at: new Date().toISOString() }));
+
+const readTurnos = () => {
+  const raw = localStorage.getItem(TURNOS_KEY);
+  if (raw) return JSON.parse(raw);
+  const seeded = seedTurnos();
+  localStorage.setItem(TURNOS_KEY, JSON.stringify(seeded));
+  return seeded;
+};
+const writeTurnos = (rows) => localStorage.setItem(TURNOS_KEY, JSON.stringify(rows));
+
+export const fetchTurnos = async (desde, hasta) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('turnos')
+        .select('*')
+        .gte('fecha', desde)
+        .lte('fecha', hasta)
+        .order('fecha', { ascending: true });
+      if (!error && data) return data;
+    } catch (e) {
+      console.warn('Fallback a turnos locales:', e);
+    }
+  }
+  return readTurnos().filter(t => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
+};
+
+export const createTurno = async (turno) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client.from('turnos').insert([turno]).select().single();
+      if (!error && data) return { success: true, data };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+  const rows = readTurnos();
+  const nuevo = { ...turno, id: newId('t'), created_at: new Date().toISOString() };
+  rows.push(nuevo);
+  writeTurnos(rows);
+  return { success: true, data: nuevo };
+};
+
+export const updateTurno = async (id, fields) => {
+  const clean = { ...fields };
+  delete clean.id;
+  delete clean.created_at;
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client.from('turnos').update(clean).eq('id', id).select().single();
+      if (!error) return { success: true, data };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+  const next = readTurnos().map(t => (t.id === id ? { ...t, ...clean } : t));
+  writeTurnos(next);
+  return { success: true, data: next.find(t => t.id === id) };
+};
+
+export const deleteTurno = async (id) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { error } = await client.from('turnos').delete().eq('id', id);
+      if (!error) return { success: true };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+  writeTurnos(readTurnos().filter(t => t.id !== id));
+  return { success: true };
+};
+
+// ---------------------------------------------------------------
+// Honorarios por concepto (iguales para todos los médicos)
 // ---------------------------------------------------------------
 export const fetchHonorarios = async () => {
   const client = getClient();
@@ -252,8 +468,7 @@ export const fetchHonorarios = async () => {
     try {
       const { data, error } = await client.from('honorarios').select('tipo, monto');
       if (!error && data && data.length) {
-        const fees = Object.fromEntries(CONCEPTOS.map(k => [k, 0]));
-        fees.punto_sutura = DEFAULT_FEES.punto_sutura;
+        const fees = { ...DEFAULT_FEES };
         for (const row of data) fees[row.tipo] = Number(row.monto);
         return fees;
       }

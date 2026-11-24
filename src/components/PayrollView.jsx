@@ -1,20 +1,206 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Download, AlertTriangle, Plus } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, AlertTriangle, Plus, Eye, Pencil, Trash2, X, AlertCircle } from 'lucide-react';
 import {
-  mondayOf,
-  addDays,
-  toISODate,
-  weekRange,
-  weekLabel,
-  shortDate,
-  buildWeeklyPayroll,
-  downloadDoctorExcel,
+  mondayOf, addDays, toISODate, weekRange, weekLabel, shortDate, ddmmyy,
+  buildWeeklyPayroll, downloadDoctorExcel, SECCIONES,
 } from '../lib/payroll';
-import { fetchConsultas, VISITA_LABELS, TIPO_LABELS, CONCEPTOS, CONCEPTO_LABELS, extrasDe, PUNTOS_SIN_CONSULTA } from '../lib/consultas';
+import {
+  fetchConsultas, fetchTurnos, createTurno, updateTurno, deleteTurno,
+  TURNOS, turnoInfo, turnoEnDiaTabulador, DIAS_24H_LABEL,
+  TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
+} from '../lib/consultas';
+import ConsultaForm, { money, resolveDoctor } from './ConsultaForm';
 
-const money = (n) =>
-  '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const SUBTOTAL_LABELS = {
+  consultas: 'Consultas',
+  corta_estancia: 'Corta estancia',
+  ingresos: 'Ingresos',
+  cirugias: 'Cirugías',
+  turnos: 'Turnos',
+};
 
+/* ---------------------------------------------------------------
+   Formulario de turno (nuevo o edición)
+   --------------------------------------------------------------- */
+function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, onSaved, onCancel, onNotify }) {
+  const today = toISODate(new Date());
+  const [fecha, setFecha] = useState(editing?.fecha || defaultFecha || today);
+  const [doctorText, setDoctorText] = useState(editing?.doctor_name || '');
+  const [tipo, setTipo] = useState(editing?.tipo || 'turno_matutino');
+  const [montoManual, setMontoManual] = useState(editing ? String(Number(editing.monto) || 0) : null);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const activeDoctors = doctors.filter(d => d.is_active !== false);
+  const doctor = resolveDoctor(doctorText, activeDoctors)
+    || (editing && doctorText === editing.doctor_name ? { full_name: editing.doctor_name } : null);
+  const sugerido = Number(honorarios?.[tipo]) || 0;
+  const monto = montoManual ?? String(sugerido);
+  const fueraDeDia = !turnoEnDiaTabulador(tipo, fecha);
+
+  const save = async (e) => {
+    e?.preventDefault();
+    setError('');
+    if (!doctor) { setError(doctorText.trim() ? `"${doctorText.trim()}" no coincide con un solo médico.` : 'Elige al médico.'); return; }
+    if (monto === '' || Number.isNaN(Number(monto)) || Number(monto) < 0) { setError('Escribe un monto válido.'); return; }
+    setSaving(true);
+    const datos = { fecha, doctor_name: doctor.full_name, tipo, monto: Number(monto) };
+    const res = editing ? await updateTurno(editing.id, datos) : await createTurno(datos);
+    setSaving(false);
+    if (!res.success) { setError(res.error || 'No se pudo guardar el turno.'); return; }
+    onNotify?.(editing ? 'Turno corregido.' : `Turno guardado: ${turnoInfo(tipo).nombre}, ${money(datos.monto)}.`);
+    if (!editing) { setMontoManual(null); }
+    onSaved?.(res.data);
+  };
+
+  return (
+    <form className={`panel turno-form ${editing ? 'is-editing' : ''}`} onSubmit={save}
+      onKeyDown={(e) => { if (e.key === 'Escape' && editing) { e.preventDefault(); onCancel?.(); } }} noValidate>
+      {editing && <div className="edit-banner"><strong>Editando turno</strong></div>}
+      <div className="turno-grid">
+        <div className="form-group">
+          <label className="form-label" htmlFor="tur-fecha">Fecha</label>
+          <input id="tur-fecha" type="date" className="form-input num" value={fecha} max={today} onChange={(e) => setFecha(e.target.value || today)} />
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tur-medico">Médico</label>
+          <input id="tur-medico" className={`form-input ${doctorText.trim() && !doctor ? 'is-invalid' : ''}`} list="tur-medicos"
+            value={doctorText} onChange={(e) => setDoctorText(e.target.value)}
+            onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
+            placeholder="Escribe parte del nombre" autoComplete="off" autoFocus={!editing} />
+          <datalist id="tur-medicos">
+            {activeDoctors.map(d => <option key={d.id} value={d.full_name} />)}
+          </datalist>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tur-tipo">Turno</label>
+          <select id="tur-tipo" className="form-select" value={tipo} onChange={(e) => { setTipo(e.target.value); setMontoManual(null); }}>
+            {TURNOS.map(t => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}
+          </select>
+        </div>
+        <div className="form-group">
+          <label className="form-label" htmlFor="tur-monto">
+            Honorario (MXN)
+            {montoManual !== null && Number(montoManual) !== sugerido && (
+              <button type="button" className="link-btn" onClick={() => setMontoManual(null)}>usar {money(sugerido)}</button>
+            )}
+          </label>
+          <input id="tur-monto" type="number" min="0" step="0.01" className="form-input num" value={monto} onChange={(e) => setMontoManual(e.target.value)} onFocus={(e) => e.target.select()} />
+        </div>
+        <div className="turno-submit">
+          {editing && <button type="button" className="btn" onClick={onCancel}>Cancelar</button>}
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Guardando…' : editing ? 'Guardar cambios' : 'Guardar turno'}</button>
+        </div>
+      </div>
+      <div className="capture-foot">
+        {error
+          ? <p className="form-error" role="alert"><AlertCircle size={14} /> {error}</p>
+          : fueraDeDia
+            ? <p className="form-hint rule-note">El tabulador contempla este turno solo los {DIAS_24H_LABEL}. Se puede guardar, pero revísalo.</p>
+            : <p className="form-hint">El turno se suma a la sección Turnos de la nómina del médico.</p>}
+      </div>
+    </form>
+  );
+}
+
+/* ---------------------------------------------------------------
+   Vista previa de la nómina de un médico (mismo formato que el Excel)
+   --------------------------------------------------------------- */
+function NominaSheet({ doctor, monday, onEditConsulta, onEditTurno, onDeleteTurno }) {
+  return (
+    <div className="sheet">
+      <div className="sheet-head">
+        <div className="sheet-title">
+          <strong>Área de administración</strong>
+          <span>Nómina semanal</span>
+        </div>
+        <dl className="sheet-meta">
+          <div><dt>Semana</dt><dd>{weekLabel(monday)}</dd></div>
+          <div><dt>Fecha de pago</dt><dd className="muted">Por definir</dd></div>
+          <div><dt>Nombre</dt><dd className="strong">{doctor.name}</dd></div>
+          <div><dt>Puesto</dt><dd>{doctor.specialty || 'Médico General'}</dd></div>
+        </dl>
+      </div>
+
+      {SECCIONES.map(sec => {
+        const lineas = doctor.secciones[sec.clave] || [];
+        const esTurno = sec.clave === 'turnos';
+        return (
+          <section key={sec.clave} className="sheet-section">
+            <h4 className="sheet-section-title">{sec.titulo}</h4>
+            <div className="table-scroll">
+              <table className="data-table sheet-table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    {esTurno ? <th>Turno</th> : <th>Folio</th>}
+                    {esTurno ? <th>Guardia</th> : <th>Nombre</th>}
+                    {!esTurno && <th>{sec.clave === 'cirugias' ? 'Cirugía' : 'Servicio'}</th>}
+                    <th className="right">Honorarios</th>
+                    <th><span className="sr-only">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {lineas.length === 0 ? (
+                    <tr><td colSpan={esTurno ? 5 : 6} className="muted sheet-empty">Sin registros</td></tr>
+                  ) : lineas.map((l, i) => (
+                    <tr key={`${l.ref.id}-${i}`} className="row">
+                      <td className="shrink num">{ddmmyy(l.fecha)}</td>
+                      {esTurno ? (
+                        <>
+                          <td>{l.turno}</td>
+                          <td>
+                            {l.guardia}
+                            {l.fueraDeDia && <span className="cell-sub rule-note">Fuera de los días del tabulador</span>}
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td className="shrink num">{l.folio}</td>
+                          <td>{String(l.nombre || '').toUpperCase()}</td>
+                          <td>{l.servicio}</td>
+                        </>
+                      )}
+                      <td className={`right cell-money ${l.monto ? '' : 'fee-missing'}`}>{money(l.monto)}</td>
+                      <td className="shrink right">
+                        <div className="cell-actions">
+                          {esTurno ? (
+                            <>
+                              <button className="btn-icon" onClick={() => onEditTurno(l.ref.id)} aria-label="Editar turno" title="Editar turno"><Pencil size={14} /></button>
+                              <button className="btn-icon danger" onClick={() => onDeleteTurno(l.ref.id)} aria-label="Eliminar turno" title="Eliminar turno"><Trash2 size={14} /></button>
+                            </>
+                          ) : (
+                            <button className="btn-icon" onClick={() => onEditConsulta(l.ref.id)} aria-label={`Editar folio ${l.folio}`} title="Editar registro"><Pencil size={14} /></button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td colSpan={esTurno ? 3 : 4} className="total-label">Subtotal</td>
+                    <td className="total-value">{money(doctor.subtotales[sec.clave])}</td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </section>
+        );
+      })}
+
+      <div className="sheet-total">
+        <span>Total</span>
+        <strong className="num">{money(doctor.total)}</strong>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------
+   Nómina
+   --------------------------------------------------------------- */
 export default function PayrollView({
   doctors,
   honorarios,
@@ -24,10 +210,16 @@ export default function PayrollView({
   onSaveHonorarios,
   onNotify,
 }) {
-  const [section, setSection] = useState('corte'); // 'corte' | 'medicos' | 'honorarios'
+  const [section, setSection] = useState('corte'); // 'corte' | 'turnos' | 'medicos' | 'honorarios'
   const [monday, setMonday] = useState(() => mondayOf(toISODate(new Date())));
   const [consultas, setConsultas] = useState([]);
+  const [turnos, setTurnos] = useState([]);
   const [downloading, setDownloading] = useState(null);
+
+  // Vista previa y edición
+  const [previewName, setPreviewName] = useState(null);
+  const [editConsultaId, setEditConsultaId] = useState(null);
+  const [editTurnoId, setEditTurnoId] = useState(null);
 
   // Alta de médico
   const [newName, setNewName] = useState('');
@@ -38,21 +230,31 @@ export default function PayrollView({
   const toForm = (h) => Object.fromEntries(CONCEPTOS.map(k => [k, h?.[k] ?? '']));
   const [fees, setFees] = useState(() => toForm(honorarios));
   const [feeError, setFeeError] = useState('');
-
-  useEffect(() => {
-    setFees(toForm(honorarios));
-  }, [honorarios]);
+  useEffect(() => { setFees(toForm(honorarios)); }, [honorarios]);
 
   const loadWeek = useCallback(async () => {
     const { start, end } = weekRange(monday);
-    setConsultas(await fetchConsultas(start, end));
+    const [c, t] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end)]);
+    setConsultas(c);
+    setTurnos(t);
   }, [monday]);
 
   useEffect(() => { loadWeek(); }, [loadWeek]);
 
   const thisMonday = mondayOf(toISODate(new Date()));
-  const payroll = buildWeeklyPayroll(consultas, monday, doctors);
+  const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors);
   const missingTotal = payroll.doctors.reduce((s, d) => s + d.missingFees, 0);
+  const previewDoctor = payroll.doctors.find(d => d.name === previewName) || null;
+  const editConsulta = consultas.find(c => c.id === editConsultaId) || null;
+  const editTurno = turnos.find(t => t.id === editTurnoId) || null;
+
+  // Esc cierra la vista previa cuando no hay una edición abierta
+  useEffect(() => {
+    if (!previewName || editConsultaId || editTurnoId) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setPreviewName(null); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [previewName, editConsultaId, editTurnoId]);
 
   const handleDownload = async (doctor) => {
     setDownloading(doctor.name);
@@ -81,77 +283,78 @@ export default function PayrollView({
     setDownloading(null);
   };
 
+  const handleDeleteTurno = async (id) => {
+    const t = turnos.find(x => x.id === id);
+    if (!t || !window.confirm(`¿Eliminar el turno del ${ddmmyy(t.fecha)} de ${t.doctor_name}?`)) return;
+    const res = await deleteTurno(id);
+    if (res.success) { onNotify?.('Turno eliminado.'); loadWeek(); }
+    else onNotify?.(res.error || 'No se pudo eliminar el turno.', 'error');
+  };
+
   const handleAddDoctor = async (e) => {
     e.preventDefault();
     setDoctorError('');
     const name = newName.trim();
-    if (!name) {
-      setDoctorError('Escribe el nombre completo, con Dr. o Dra.');
-      return;
-    }
-    if (doctors.some(d => d.full_name.toLowerCase() === name.toLowerCase())) {
-      setDoctorError('Ese médico ya está en el catálogo.');
-      return;
-    }
-    const res = await onCreateDoctor({ full_name: name, specialty: newSpecialty.trim() || 'Medicina General' });
-    if (res?.success) {
-      setNewName('');
-      setNewSpecialty('');
-    } else {
-      setDoctorError(res?.error || 'No se pudo agregar al médico.');
-    }
+    if (!name) { setDoctorError('Escribe el nombre completo, con Dr. o Dra.'); return; }
+    if (doctors.some(d => d.full_name.toLowerCase() === name.toLowerCase())) { setDoctorError('Ese médico ya está en el catálogo.'); return; }
+    const res = await onCreateDoctor({ full_name: name, specialty: newSpecialty.trim() || 'Médico General' });
+    if (res?.success) { setNewName(''); setNewSpecialty(''); }
+    else setDoctorError(res?.error || 'No se pudo agregar al médico.');
   };
 
   const handleSaveFees = async (e) => {
     e.preventDefault();
     setFeeError('');
     const bad = CONCEPTOS.find(k => fees[k] === '' || Number.isNaN(Number(fees[k])) || Number(fees[k]) < 0);
-    if (bad) {
-      setFeeError(`Escribe un monto válido para ${CONCEPTO_LABELS[bad].toLowerCase()}.`);
-      return;
-    }
+    if (bad) { setFeeError(`Escribe un monto válido para ${CONCEPTO_LABELS[bad].toLowerCase()}.`); return; }
     const res = await onSaveHonorarios(Object.fromEntries(CONCEPTOS.map(k => [k, Number(fees[k])])));
     if (!res?.success) setFeeError(res?.error || 'No se pudieron guardar los honorarios.');
   };
+
+  const weekNav = (
+    <div className="date-nav">
+      <button className="btn-icon bordered" onClick={() => setMonday(addDays(monday, -7))} title="Semana anterior" aria-label="Semana anterior"><ChevronLeft size={16} /></button>
+      <button className="btn" onClick={() => setMonday(thisMonday)} disabled={monday === thisMonday}>Esta semana</button>
+      <button className="btn-icon bordered" onClick={() => setMonday(addDays(monday, 7))} title="Semana siguiente" aria-label="Semana siguiente"><ChevronRight size={16} /></button>
+    </div>
+  );
+
+  const feeInput = (k, nota) => (
+    <div key={k} className="form-group">
+      <label className="form-label" htmlFor={`fee-${k}`}>
+        {CONCEPTO_LABELS[k]}
+        {nota && <span className="auto-note">{nota}</span>}
+      </label>
+      <input id={`fee-${k}`} type="number" min="0" step="0.01" className="form-input num" value={fees[k]} onChange={(e) => setFees(f => ({ ...f, [k]: e.target.value }))} />
+    </div>
+  );
+
+  const weekTurnos = [...turnos].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.doctor_name.localeCompare(b.doctor_name, 'es'));
 
   return (
     <div>
       <div className="page-head">
         <div>
           <h1 className="page-title">Nómina de médicos</h1>
-          <p className="page-summary">Honorarios por las consultas capturadas, de lunes a domingo.</p>
+          <p className="page-summary">Honorarios por consultas, ingresos, procedimientos y turnos, de lunes a domingo.</p>
         </div>
         <nav className="subtabs" aria-label="Secciones de nómina">
-          <button className={`subtab ${section === 'corte' ? 'active' : ''}`} onClick={() => setSection('corte')}>
-            Corte semanal
-          </button>
-          <button className={`subtab ${section === 'medicos' ? 'active' : ''}`} onClick={() => setSection('medicos')}>
-            Médicos <span className="muted num">{doctors.length}</span>
-          </button>
-          <button className={`subtab ${section === 'honorarios' ? 'active' : ''}`} onClick={() => setSection('honorarios')}>
-            Honorarios
-          </button>
+          {[['corte', 'Corte semanal'], ['turnos', 'Turnos'], ['medicos', 'Médicos'], ['honorarios', 'Honorarios']].map(([k, label]) => (
+            <button key={k} className={`subtab ${section === k ? 'active' : ''}`} onClick={() => setSection(k)}>
+              {label}{k === 'medicos' && <span className="muted num"> {doctors.length}</span>}
+            </button>
+          ))}
         </nav>
       </div>
 
       {section === 'corte' && (
         <>
           <div className="week-bar">
-            <div className="date-nav">
-              <button className="btn-icon bordered" onClick={() => setMonday(addDays(monday, -7))} title="Semana anterior" aria-label="Semana anterior">
-                <ChevronLeft size={16} />
-              </button>
-              <button className="btn" onClick={() => setMonday(thisMonday)} disabled={monday === thisMonday}>
-                Esta semana
-              </button>
-              <button className="btn-icon bordered" onClick={() => setMonday(addDays(monday, 7))} title="Semana siguiente" aria-label="Semana siguiente">
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            {weekNav}
             <div>
               <h2 className="week-title">Semana del {weekLabel(monday)}</h2>
               <p className="page-summary">
-                <strong>{payroll.totals.consults}</strong> {payroll.totals.consults === 1 ? 'registro' : 'registros'} de <strong>{payroll.doctors.length}</strong> {payroll.doctors.length === 1 ? 'médico' : 'médicos'},{' '}
+                <strong>{payroll.totals.consults}</strong> {payroll.totals.consults === 1 ? 'registro' : 'registros'} y <strong>{payroll.totals.turnos}</strong> {payroll.totals.turnos === 1 ? 'turno' : 'turnos'} de <strong>{payroll.doctors.length}</strong> {payroll.doctors.length === 1 ? 'médico' : 'médicos'},{' '}
                 <strong className="num">{money(payroll.totals.fees)}</strong> en honorarios
               </p>
             </div>
@@ -167,8 +370,8 @@ export default function PayrollView({
             <div className="alert alert-danger payroll-alert" role="note">
               <AlertTriangle size={16} />
               <div>
-                <strong>{missingTotal} {missingTotal === 1 ? 'consulta no tiene' : 'consultas no tienen'} honorario</strong>
-                Se capturaron cuando el honorario de su tipo estaba en $0. En el Excel salen en rojo.
+                <strong>{missingTotal} {missingTotal === 1 ? 'registro sin' : 'registros sin'} honorario</strong>
+                Revísalos en la vista previa antes de mandar los Excel; en el Excel salen en rojo.
               </div>
             </div>
           )}
@@ -176,85 +379,105 @@ export default function PayrollView({
           {payroll.doctors.length === 0 ? (
             <section className="panel">
               <div className="empty">
-                <strong>Sin consultas en esta semana</strong>
-                Las consultas aparecen aquí en cuanto se capturan.
+                <strong>Sin registros en esta semana</strong>
+                Aquí aparecen las consultas capturadas y los turnos registrados.
               </div>
             </section>
           ) : (
-            payroll.doctors.map(doc => (
-              <section key={doc.name} className="panel payroll-doctor">
-                <div className="panel-bar">
-                  <div>
-                    <h3 className="panel-title">{doc.name}</h3>
-                    <p className="muted">
-                      {doc.resumen}
-                      {!doc.inCatalog && <span className="not-in-catalog">. No está en el catálogo de médicos</span>}
-                    </p>
-                  </div>
-                  <div className="panel-bar-group">
+            <div className="doctor-cards">
+              {payroll.doctors.map(doc => (
+                <section key={doc.name} className="panel doctor-card">
+                  <div className="doctor-card-head">
+                    <div>
+                      <h3 className="panel-title">{doc.name}</h3>
+                      <p className="muted">
+                        {doc.resumen || 'Sin registros'}
+                        {!doc.inCatalog && <span className="not-in-catalog">. No está en el catálogo de médicos</span>}
+                      </p>
+                      {doc.turnosFueraDeDia > 0 && (
+                        <p className="rule-note form-hint">{doc.turnosFueraDeDia} {doc.turnosFueraDeDia === 1 ? 'turno' : 'turnos'} de 24 h fuera de los días del tabulador.</p>
+                      )}
+                    </div>
                     <span className="doctor-total">
-                      <span className="muted">Honorarios</span>
+                      <span className="muted">Total</span>
                       <strong className="num">{money(doc.total)}</strong>
                     </span>
+                  </div>
+                  <dl className="subtotals">
+                    {SECCIONES.map(s => (
+                      <div key={s.clave} className={doc.subtotales[s.clave] ? '' : 'is-zero'}>
+                        <dt>{SUBTOTAL_LABELS[s.clave]}</dt>
+                        <dd className="num">{money(doc.subtotales[s.clave])}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="doctor-card-actions">
+                    <button className="btn" onClick={() => setPreviewName(doc.name)}>
+                      <Eye size={14} />
+                      Vista previa
+                    </button>
                     <button className="btn" onClick={() => handleDownload(doc)} disabled={downloading !== null}>
                       <Download size={14} />
                       {downloading === doc.name ? 'Generando…' : 'Descargar Excel'}
                     </button>
                   </div>
-                </div>
-                <div className="table-scroll">
-                  <table className="data-table stack">
-                    <thead>
-                      <tr>
-                        <th>Folio</th>
-                        <th>Fecha</th>
-                        <th>Paciente</th>
-                        <th>Tipo de pago</th>
-                        <th>Extras</th>
-                        <th className="right">Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {doc.rows.map(r => (
-                        <tr key={r.id} className="row">
-                          <td className="shrink num strong st-lead">{r.folio}</td>
-                          <td className="shrink num st-a st-late" data-label="Fecha">{shortDate(r.fecha)} <span className="muted">{r.hora?.slice(0, 5)}</span></td>
-                          <td className="st-main">
-                            <span className="cell-main">{r.paciente}</span>
-                            {r.visita && <span className="cell-sub">{VISITA_LABELS[r.visita]}</span>}
-                          </td>
-                          <td className="st-b st-late" data-label="Tipo de pago">
-                            <span className={`tipo tipo-${r.tipo}`}>{TIPO_LABELS[r.tipo] || r.tipo}</span>
-                            <span className="cell-sub num">{money(r.base)}</span>
-                          </td>
-                          <td className="st-late" data-label={extrasDe(r) ? 'Extras' : undefined}>
-                            {extrasDe(r) ? (
-                              <>
-                                {extrasDe(r)}
-                                <span className="cell-sub num">{money(r.extras)}</span>
-                              </>
-                            ) : <span className="muted">Sin extras</span>}
-                          </td>
-                          <td className="right st-aside">
-                            {r.fee ? <span className="cell-money strong">{money(r.fee)}</span> : <span className="fee-missing">Sin honorario</span>}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                    <tfoot>
-                      <tr>
-                        <td colSpan={4} className="total-label">
-                          {doc.rows.length} {doc.rows.length === 1 ? 'registro' : 'registros'}
-                        </td>
-                        <td className="total-label">Total</td>
-                        <td className="total-value">{money(doc.total)}</td>
-                      </tr>
-                    </tfoot>
-                  </table>
-                </div>
-              </section>
-            ))
+                </section>
+              ))}
+            </div>
           )}
+        </>
+      )}
+
+      {section === 'turnos' && (
+        <>
+          <TurnoForm
+            key="nuevo"
+            doctors={doctors}
+            honorarios={honorarios}
+            defaultFecha={toISODate(new Date())}
+            onSaved={(t) => { if (t?.fecha) setMonday(mondayOf(t.fecha)); loadWeek(); }}
+            onNotify={onNotify}
+          />
+          <div className="week-bar">
+            {weekNav}
+            <div><h2 className="week-title">Turnos de la semana del {weekLabel(monday)}</h2></div>
+          </div>
+          <section className="panel">
+            <div className="table-scroll">
+              <table className="data-table stack">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Médico</th>
+                    <th>Turno</th>
+                    <th className="right">Honorario</th>
+                    <th><span className="sr-only">Acciones</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {weekTurnos.length === 0 ? (
+                    <tr><td colSpan={5} className="empty"><strong>Sin turnos esta semana</strong>Registra el primero con el formulario de arriba.</td></tr>
+                  ) : weekTurnos.map(t => (
+                    <tr key={t.id} className="row">
+                      <td className="shrink num st-lead">{shortDate(t.fecha)}</td>
+                      <td className="st-main cell-main">{t.doctor_name}</td>
+                      <td>
+                        {turnoInfo(t.tipo).nombre}
+                        {!turnoEnDiaTabulador(t.tipo, t.fecha) && <span className="cell-sub rule-note">Fuera de los días del tabulador</span>}
+                      </td>
+                      <td className="right cell-money strong st-aside">{money(t.monto)}</td>
+                      <td className="shrink right st-end st-late">
+                        <div className="cell-actions">
+                          <button className="btn-icon" onClick={() => setEditTurnoId(t.id)} aria-label="Editar turno" title="Editar"><Pencil size={15} /></button>
+                          <button className="btn-icon danger" onClick={() => handleDeleteTurno(t.id)} aria-label="Eliminar turno" title="Eliminar"><Trash2 size={15} /></button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </>
       )}
 
@@ -263,28 +486,13 @@ export default function PayrollView({
           <form className="panel-bar doctor-form" onSubmit={handleAddDoctor}>
             <div className="form-group grow">
               <label className="form-label" htmlFor="doc-name">Nombre completo</label>
-              <input
-                id="doc-name"
-                className="form-input sm"
-                placeholder="Dra. Ana Lucía Pérez Ortiz"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
+              <input id="doc-name" className="form-input sm" placeholder="Dra. Ana Lucía Pérez Ortiz" value={newName} onChange={(e) => setNewName(e.target.value)} />
             </div>
             <div className="form-group grow">
-              <label className="form-label" htmlFor="doc-specialty">Especialidad</label>
-              <input
-                id="doc-specialty"
-                className="form-input sm"
-                placeholder="Medicina General"
-                value={newSpecialty}
-                onChange={(e) => setNewSpecialty(e.target.value)}
-              />
+              <label className="form-label" htmlFor="doc-specialty">Puesto o especialidad</label>
+              <input id="doc-specialty" className="form-input sm" placeholder="Médico General" value={newSpecialty} onChange={(e) => setNewSpecialty(e.target.value)} />
             </div>
-            <button type="submit" className="btn btn-primary">
-              <Plus size={15} />
-              Agregar médico
-            </button>
+            <button type="submit" className="btn btn-primary"><Plus size={15} />Agregar médico</button>
             {doctorError && <p className="form-error">{doctorError}</p>}
           </form>
           <div className="table-scroll">
@@ -292,7 +500,7 @@ export default function PayrollView({
               <thead>
                 <tr>
                   <th>Médico</th>
-                  <th>Especialidad</th>
+                  <th>Puesto</th>
                   <th>Estado</th>
                   <th><span className="sr-only">Acción</span></th>
                 </tr>
@@ -304,11 +512,8 @@ export default function PayrollView({
                     <td className="muted">{doc.specialty}</td>
                     <td className="st-a">{doc.is_active === false ? <span className="muted">Inactivo</span> : 'Activo'}</td>
                     <td className="shrink right st-aside">
-                      <button
-                        className="btn"
-                        onClick={() => onUpdateDoctor(doc.id, { is_active: doc.is_active === false })}
-                        title={doc.is_active === false ? 'Volver a mostrarlo en la captura' : 'Ya no aparecerá en la captura; su historial se conserva'}
-                      >
+                      <button className="btn" onClick={() => onUpdateDoctor(doc.id, { is_active: doc.is_active === false })}
+                        title={doc.is_active === false ? 'Volver a mostrarlo en la captura' : 'Ya no aparecerá en la captura; su historial se conserva'}>
                         {doc.is_active === false ? 'Activar' : 'Dar de baja'}
                       </button>
                     </td>
@@ -318,7 +523,7 @@ export default function PayrollView({
             </table>
           </div>
           <div className="panel-foot">
-            <span>El nombre no se puede cambiar después: la nómina agrupa las consultas por nombre.</span>
+            <span>El nombre no se puede cambiar después: la nómina agrupa los registros por nombre.</span>
           </div>
         </section>
       )}
@@ -328,47 +533,110 @@ export default function PayrollView({
           <form onSubmit={handleSaveFees}>
             <div className="panel-bar">
               <div>
-                <h3 className="panel-title">Honorarios</h3>
-                <p className="muted">Iguales para todos los médicos. Se aplican a lo que se capture a partir de ahora; en la captura se pueden ajustar.</p>
+                <h3 className="panel-title">Honorarios médico general 2026</h3>
+                <p className="muted">Precios del tabulador, iguales para todos los médicos. Se aplican a lo que se capture a partir de ahora.</p>
               </div>
             </div>
-            <div className="fees-sections">
+            <div className="fees-blocks">
               <div>
                 <h4 className="fees-title">Tipo de pago</h4>
                 <div className="fees-grid">
-                  {CONCEPTOS.filter(k => TIPO_LABELS[k]).map(k => (
-                    <div key={k} className="form-group">
-                      <label className="form-label" htmlFor={`fee-${k}`}>
-                        {CONCEPTO_LABELS[k]}
-                        {k === 'general' && <span className="auto-note">de 08:00 a 19:59</span>}
-                        {k === 'nocturna' && <span className="auto-note">de 20:00 a 07:59</span>}
-                      </label>
-                      <input id={`fee-${k}`} type="number" min="0" step="0.01" className="form-input num" value={fees[k]} onChange={(e) => setFees(f => ({ ...f, [k]: e.target.value }))} />
-                    </div>
-                  ))}
+                  {TIPOS_PAGO.map(k => feeInput(k, HORARIO_LABELS[k]))}
                 </div>
               </div>
               <div>
                 <h4 className="fees-title">Extras</h4>
                 <div className="fees-grid">
-                  {CONCEPTOS.filter(k => !TIPO_LABELS[k]).map(k => (
-                    <div key={k} className="form-group">
-                      <label className="form-label" htmlFor={`fee-${k}`}>{CONCEPTO_LABELS[k]}</label>
-                      <input id={`fee-${k}`} type="number" min="0" step="0.01" className="form-input num" value={fees[k]} onChange={(e) => setFees(f => ({ ...f, [k]: e.target.value }))} />
-                    </div>
-                  ))}
+                  {feeInput('punto_sutura')}
+                  {feeInput('dia_hospitalizacion')}
+                  {feeInput('programacion_cirugia', 'no viene en el tabulador')}
                 </div>
-                <p className="form-hint fees-rule">Con {PUNTOS_SIN_CONSULTA} o más puntos de sutura no se paga la consulta general o nocturna; solo la sutura.</p>
+                <p className="form-hint fees-rule">A partir del {PUNTOS_SIN_CONSULTA}.º punto de sutura no se paga la consulta.</p>
+              </div>
+              <div>
+                <h4 className="fees-title">Procedimientos</h4>
+                <div className="fees-grid">
+                  {PROCEDIMIENTOS.map(p => feeInput(procKey(p.clave)))}
+                </div>
+              </div>
+              <div>
+                <h4 className="fees-title">Turnos</h4>
+                <div className="fees-grid">
+                  {TURNOS.map(t => feeInput(t.clave, t.dias ? 'L, Mi, V y S' : (t.clave === 'turno_apoyo' ? 'no viene en el tabulador' : '')))}
+                </div>
               </div>
             </div>
             <div className="panel-foot fees-foot">
-              {feeError
-                ? <span className="form-error">{feeError}</span>
-                : <span>Lo ya capturado conserva el monto con el que se registró.</span>}
+              {feeError ? <span className="form-error">{feeError}</span> : <span>Lo ya capturado conserva el monto con el que se registró.</span>}
               <button type="submit" className="btn btn-primary">Guardar honorarios</button>
             </div>
           </form>
         </section>
+      )}
+
+      {/* Vista previa de la nómina de un médico */}
+      {previewDoctor && (
+        <div className="modal-overlay" onClick={() => setPreviewName(null)}>
+          <div className="modal sheet-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h2 className="modal-title" id="preview-title">Nómina de {previewDoctor.name}</h2>
+                <p className="modal-sub">Semana del {weekLabel(monday)}. Corrige lo necesario antes de descargar.</p>
+              </div>
+              <button className="btn-icon" onClick={() => setPreviewName(null)} aria-label="Cerrar"><X size={18} /></button>
+            </div>
+            <div className="modal-body">
+              <NominaSheet
+                doctor={previewDoctor}
+                monday={monday}
+                onEditConsulta={setEditConsultaId}
+                onEditTurno={setEditTurnoId}
+                onDeleteTurno={handleDeleteTurno}
+              />
+            </div>
+            <div className="modal-footer">
+              <button className="btn" onClick={() => setPreviewName(null)}>Cerrar</button>
+              <button className="btn btn-primary" onClick={() => handleDownload(previewDoctor)} disabled={downloading !== null}>
+                <Download size={15} />
+                {downloading === previewDoctor.name ? 'Generando…' : 'Descargar Excel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edición de un registro de consulta */}
+      {editConsulta && (
+        <div className="modal-overlay modal-top" onClick={() => setEditConsultaId(null)}>
+          <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`Editar folio ${editConsulta.folio}`} onClick={(e) => e.stopPropagation()}>
+            <ConsultaForm
+              key={editConsulta.id}
+              doctors={doctors}
+              honorarios={honorarios}
+              editing={editConsulta}
+              onSaved={() => { setEditConsultaId(null); loadWeek(); }}
+              onCancel={() => setEditConsultaId(null)}
+              onNotify={onNotify}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Edición de un turno */}
+      {editTurno && (
+        <div className="modal-overlay modal-top" onClick={() => setEditTurnoId(null)}>
+          <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label="Editar turno" onClick={(e) => e.stopPropagation()}>
+            <TurnoForm
+              key={editTurno.id}
+              doctors={doctors}
+              honorarios={honorarios}
+              editing={editTurno}
+              onSaved={() => { setEditTurnoId(null); loadWeek(); }}
+              onCancel={() => setEditTurnoId(null)}
+              onNotify={onNotify}
+            />
+          </div>
+        </div>
       )}
     </div>
   );

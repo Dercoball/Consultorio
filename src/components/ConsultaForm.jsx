@@ -1,0 +1,523 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X } from 'lucide-react';
+import {
+  createConsulta, updateConsulta, detectTipo, isConsulta, calcularPago, construirConsulta,
+  procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS,
+  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP,
+} from '../lib/consultas';
+import { toISODate, addDays } from '../lib/payroll';
+
+export const money = (n) =>
+  '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const nowHHMM = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+
+// Búsqueda de médico sin acentos ni "Dr./Dra.": "iniguez" encuentra a "Dr. César Domingo Iñiguez Anaya"
+const normalize = (s) => String(s || '')
+  .normalize('NFD').replace(/[̀-ͯ]/g, '')
+  .toLowerCase()
+  .replace(/\b(dra?|dr)\.?\s+/g, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+/** Devuelve el médico si el texto lo identifica sin ambigüedad. */
+export const resolveDoctor = (text, list) => {
+  const q = normalize(text);
+  if (!q) return null;
+  const exact = list.find(d => normalize(d.full_name) === q);
+  if (exact) return exact;
+  const words = q.split(' ');
+  const matches = list.filter(d => {
+    const n = normalize(d.full_name);
+    return words.every(w => n.includes(w));
+  });
+  return matches.length === 1 ? matches[0] : null;
+};
+
+/** Siguiente folio consecutivo: "B-2002" → "B-2003", "000123" → "000124". */
+const LAST_FOLIO_KEY = 'elrosario_ultimo_folio';
+const nextFolio = (folio) => {
+  const m = String(folio || '').match(/^(.*?)(\d+)(\D*)$/);
+  if (!m) return '';
+  const [, pre, digits, post] = m;
+  const n = String(Number(digits) + 1).padStart(digits.length, '0');
+  return `${pre}${n}${post}`;
+};
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+export const MOD = isMac ? '⌘' : 'Ctrl';
+
+const TIPO_ICONS = {
+  general: Sun,
+  nocturna: Moon,
+  corta_estancia: Clock,
+  hospitalizacion: BedDouble,
+  cirugia_programada: Scissors,
+  ingreso_programado: CalendarCheck,
+};
+
+export function TipoLabel({ tipo }) {
+  const Icon = TIPO_ICONS[tipo] || Sun;
+  return (
+    <span className={`tipo tipo-${tipo}`}>
+      <Icon size={14} aria-hidden="true" />
+      {TIPO_LABELS[tipo] || tipo}
+    </span>
+  );
+}
+
+const validAmount = (v) => v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 0;
+
+/** Valores iniciales del formulario: vacío o a partir de una consulta guardada. */
+const initialState = (c, today) => {
+  if (!c) {
+    return {
+      folio: '', fecha: today, paciente: '', doctorText: '', visita: 'primera_vez',
+      tipoPago: null, montoManual: null, programacion: false, sutura: false, puntos: 1,
+      procedimientos: [], hosp: false, dias: 1,
+    };
+  }
+  const puntos = Number(c.puntos_sutura) || 0;
+  const dias = Number(c.dias_hospitalizacion) || 0;
+  return {
+    folio: c.folio || '',
+    fecha: c.fecha || today,
+    paciente: c.paciente || '',
+    doctorText: c.doctor_name || '',
+    visita: c.visita || 'primera_vez',
+    tipoPago: isConsulta(c.tipo) ? null : c.tipo,
+    montoManual: String(Number(c.honorario) || 0),
+    programacion: Boolean(c.programacion_cirugia),
+    sutura: puntos > 0,
+    puntos: puntos || 1,
+    procedimientos: procedimientosGuardados(c).map(p => p.clave),
+    hosp: dias > 0,
+    dias: dias || 1,
+  };
+};
+
+/**
+ * Formulario de consulta. Sin `editing` captura una nueva; con `editing`
+ * corrige una guardada (la hora original define consulta general o nocturna).
+ */
+export default function ConsultaForm({ doctors, honorarios, editing = null, onSaved, onCancel, onNotify, autoFocus = true }) {
+  const today = toISODate(new Date());
+  const isEdit = Boolean(editing);
+  const init = initialState(editing, today);
+
+  const [folio, setFolio] = useState(init.folio);
+  const [fecha, setFecha] = useState(init.fecha);
+  const [paciente, setPaciente] = useState(init.paciente);
+  const [doctorText, setDoctorText] = useState(init.doctorText);
+  const [visita, setVisita] = useState(init.visita);
+  const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
+  const [tipoPago, setTipoPago] = useState(init.tipoPago);
+  const [montoManual, setMontoManual] = useState(init.montoManual);
+  const [programacion, setProgramacion] = useState(init.programacion);
+  const [sutura, setSutura] = useState(init.sutura);
+  const [puntos, setPuntos] = useState(init.puntos);
+  const [procedimientos, setProcedimientos] = useState(init.procedimientos);
+  const [procPendiente, setProcPendiente] = useState('');
+  const [hosp, setHosp] = useState(init.hosp);
+  const [dias, setDias] = useState(init.dias);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [folioSugerido, setFolioSugerido] = useState(() => (isEdit ? '' : nextFolio(localStorage.getItem(LAST_FOLIO_KEY))));
+
+  const formRef = useRef(null);
+  const folioRef = useRef(null);
+  const fechaRef = useRef(null);
+  const pacienteRef = useRef(null);
+  const medicoRef = useRef(null);
+  const tipoRef = useRef(null);
+  const montoRef = useRef(null);
+  const puntosRef = useRef(null);
+  const procRef = useRef(null);
+  const diasRef = useRef(null);
+
+  // En captura nueva la hora es la del reloj; al editar se conserva la original
+  useEffect(() => {
+    if (isEdit) return undefined;
+    const t = setInterval(() => setHora(nowHHMM()), 15000);
+    return () => clearInterval(t);
+  }, [isEdit]);
+
+  useEffect(() => {
+    if (autoFocus) setTimeout(() => { folioRef.current?.focus(); folioRef.current?.select(); }, 0);
+  }, [autoFocus, editing?.id]);
+
+  const tipoHora = detectTipo(hora);
+  const tipo = tipoPago ?? tipoHora;
+  const params = {
+    tipo,
+    fees: honorarios,
+    programacion,
+    puntos: sutura ? puntos : 0,
+    baseManual: montoManual,
+    procedimientos,
+    diasHosp: hosp ? dias : 0,
+  };
+  const pago = calcularPago(params);
+  const monto = montoManual ?? String(pago.baseSugerida);
+  const montoEditado = montoManual !== null && Number(montoManual) !== pago.baseSugerida;
+
+  const activeDoctors = doctors.filter(d => d.is_active !== false);
+  const doctor = resolveDoctor(doctorText, activeDoctors)
+    || (isEdit && doctorText === editing.doctor_name ? { full_name: editing.doctor_name } : null);
+  const doctorHint = doctorText.trim() && !doctor;
+
+  const focusFolio = () => {
+    folioRef.current?.focus();
+    folioRef.current?.select();
+  };
+
+  const resetForm = () => {
+    setFolio('');
+    setPaciente('');
+    setVisita('primera_vez');
+    setTipoPago(null);
+    setMontoManual(null);
+    setProgramacion(false);
+    setSutura(false);
+    setPuntos(1);
+    setProcedimientos([]);
+    setHosp(false);
+    setDias(1);
+    setError('');
+  };
+
+  const changeTipo = (value) => {
+    // Consulta general/nocturna siempre la decide la hora
+    setTipoPago(isConsulta(value) ? null : value);
+    setMontoManual(null);
+  };
+
+  const addProcedimiento = () => {
+    if (!procPendiente) return;
+    setProcedimientos(list => [...list, procPendiente]);
+    setProcPendiente('');
+  };
+  const removeProcedimiento = (index) => setProcedimientos(list => list.filter((_, i) => i !== index));
+
+  const save = async () => {
+    if (saving) return;
+    setError('');
+    if (!folio.trim()) { setError('Escribe el folio.'); folioRef.current?.focus(); return; }
+    if (!paciente.trim()) { setError('Escribe el nombre del paciente.'); pacienteRef.current?.focus(); return; }
+    if (!doctor) {
+      setError(doctorText.trim()
+        ? `"${doctorText.trim()}" no coincide con un solo médico del catálogo. Escribe más letras o elígelo de la lista.`
+        : 'Escribe o elige al médico.');
+      medicoRef.current?.focus();
+      return;
+    }
+    if (!validAmount(monto)) {
+      setError('Escribe un monto válido para el tipo de pago, mayor o igual a 0.');
+      montoRef.current?.focus();
+      return;
+    }
+
+    const horaRegistro = isEdit ? editing.hora : nowHHMM();
+    const tipoRegistro = tipoPago ?? detectTipo(horaRegistro);
+    const datos = construirConsulta({
+      folio,
+      fecha,
+      hora: horaRegistro,
+      paciente,
+      doctor_name: doctor.full_name,
+      visita,
+      ...params,
+      tipo: tipoRegistro,
+    });
+
+    setSaving(true);
+    const res = isEdit ? await updateConsulta(editing.id, datos) : await createConsulta(datos);
+    setSaving(false);
+
+    if (!res.success) {
+      setError(res.error || 'No se pudo guardar.');
+      focusFolio();
+      return;
+    }
+
+    if (isEdit) {
+      onNotify?.(`Folio ${datos.folio} corregido.`);
+      onSaved?.(res.data, true);
+      return;
+    }
+
+    onNotify?.(`Folio ${datos.folio} guardado, ${money(datos.total)} al médico.`);
+    localStorage.setItem(LAST_FOLIO_KEY, datos.folio);
+    setFolioSugerido(nextFolio(datos.folio));
+    // Se conservan fecha y médico para capturar el siguiente más rápido
+    setDoctorText(doctor.full_name);
+    resetForm();
+    setHora(nowHHMM());
+    onSaved?.(res.data, false);
+    focusFolio();
+  };
+
+  const toggle = (setter, on, ref) => {
+    setter(on);
+    if (on && ref) setTimeout(() => ref.current?.focus(), 0);
+  };
+
+  // Atajos (activos mientras el formulario está en pantalla)
+  useEffect(() => {
+    const onKey = (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      const alt = e.altKey && !mod;
+      const key = e.key.toLowerCase();
+      if (mod && (e.key === 'Enter' || key === 's')) { e.preventDefault(); save(); }
+      else if (alt && key === 'v') { e.preventDefault(); setVisita(v => (v === 'primera_vez' ? 'subsecuente' : 'primera_vez')); }
+      else if (alt && key === 't') { e.preventDefault(); tipoRef.current?.focus(); }
+      else if (alt && key === 'm') { e.preventDefault(); montoRef.current?.focus(); montoRef.current?.select(); }
+      else if (alt && key === 'c') { e.preventDefault(); setProgramacion(v => !v); }
+      else if (alt && key === 's') { e.preventDefault(); toggle(setSutura, !sutura, puntosRef); }
+      else if (alt && key === 'p') { e.preventDefault(); procRef.current?.focus(); }
+      else if (alt && key === 'h') { e.preventDefault(); toggle(setHosp, !hosp, diasRef); }
+      else if (e.key === 'F2') { e.preventDefault(); focusFolio(); }
+      else if (e.key === 'Escape' && formRef.current?.contains(document.activeElement) && document.activeElement !== medicoRef.current) {
+        // en Médico, Esc solo cierra la lista de sugerencias
+        e.preventDefault();
+        if (isEdit) onCancel?.();
+        else { resetForm(); focusFolio(); }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Enter avanza entre folio, fecha y paciente; en cualquier otro campo guarda
+  const order = [folioRef, fechaRef, pacienteRef, medicoRef];
+  const handleFormKeyDown = (e) => {
+    if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    if (e.target === procRef.current) { addProcedimiento(); return; } // Enter en el selector agrega el procedimiento
+    if (e.target === folioRef.current && !folio.trim() && folioSugerido) setFolio(folioSugerido);
+    const i = order.findIndex(r => r.current === e.target);
+    if (i >= 0 && i < 3) {
+      const next = order[i + 1].current;
+      next.focus();
+      if (next.select && next.type !== 'date') next.select();
+      return;
+    }
+    if (e.target === medicoRef.current && doctor) setDoctorText(doctor.full_name);
+    save();
+  };
+
+  // Fecha: H = hoy, - = día anterior, + = día siguiente
+  const handleFechaKeyDown = (e) => {
+    const k = e.key.toLowerCase();
+    if (k === 'h') { e.preventDefault(); setFecha(today); }
+    else if (k === '-' || k === 'subtract') { e.preventDefault(); setFecha(addDays(fecha, -1)); }
+    else if ((k === '+' || k === 'add') && fecha < today) { e.preventDefault(); setFecha(addDays(fecha, 1)); }
+  };
+
+  const tipoNoAplicable = tipoHora === 'general' ? 'nocturna' : 'general';
+  const desglose = [
+    pago.montoProgramacion > 0 && `${money(pago.montoProgramacion)} programación`,
+    pago.montoSutura > 0 && `${money(pago.montoSutura)} sutura`,
+    pago.montoProcedimientos > 0 && `${money(pago.montoProcedimientos)} procedimientos`,
+    pago.montoDiasHosp > 0 && `${money(pago.montoDiasHosp)} hospitalización por día`,
+  ].filter(Boolean);
+
+  return (
+    <form ref={formRef} className={`panel capture-form ${isEdit ? 'is-editing' : ''}`} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={handleFormKeyDown} noValidate>
+      {isEdit && (
+        <div className="edit-banner">
+          <strong>Editando folio {editing.folio}</strong>
+          <span className="muted">Capturado a las <span className="num">{editing.hora?.slice(0, 5)}</span>. Los extras se recalculan con los montos vigentes.</span>
+        </div>
+      )}
+
+      <div className="capture-grid">
+        <div className="form-group">
+          <label className="form-label" htmlFor="cap-folio">Folio</label>
+          <input id="cap-folio" ref={folioRef} className="form-input num" value={folio}
+            onChange={(e) => setFolio(e.target.value)}
+            placeholder={folioSugerido ? `${folioSugerido} con Enter` : ''}
+            aria-keyshortcuts="F2" autoComplete="off" required />
+        </div>
+
+        <div className="form-group">
+          <label className="form-label" htmlFor="cap-fecha">Fecha</label>
+          <input id="cap-fecha" ref={fechaRef} type="date" className="form-input num" value={fecha} max={today}
+            onChange={(e) => setFecha(e.target.value || today)} onKeyDown={handleFechaKeyDown}
+            title="H: hoy, −: día anterior, +: día siguiente" required />
+        </div>
+
+        <div className="form-group">
+          <label className="form-label" htmlFor="cap-paciente">Nombre del paciente</label>
+          <input id="cap-paciente" ref={pacienteRef} className="form-input" value={paciente}
+            onChange={(e) => setPaciente(e.target.value)} autoComplete="off" required />
+        </div>
+
+        <div className="form-group">
+          <label className="form-label" htmlFor="cap-medico">
+            Médico
+            {doctor && normalize(doctorText) !== normalize(doctor.full_name) && <span className="doctor-match">{doctor.full_name}</span>}
+          </label>
+          <input id="cap-medico" ref={medicoRef} className={`form-input ${doctorHint ? 'is-invalid' : ''}`} list="cap-medicos"
+            value={doctorText} onChange={(e) => setDoctorText(e.target.value)}
+            onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
+            onFocus={(e) => e.target.select()} placeholder="Escribe parte del nombre" autoComplete="off" required />
+          <datalist id="cap-medicos">
+            {activeDoctors.map(d => <option key={d.id} value={d.full_name}>{d.specialty}</option>)}
+          </datalist>
+        </div>
+
+        <fieldset className="capture-visita">
+          <legend className="form-label">Visita</legend>
+          <div className="radio-row">
+            {Object.entries(VISITA_LABELS).map(([v, label]) => (
+              <label key={v} className="radio" title="Alt+V">
+                <input type="radio" name={`cap-visita-${editing?.id || 'nueva'}`} value={v} checked={visita === v} onChange={() => setVisita(v)} aria-keyshortcuts="Alt+V" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="form-group capture-tipo-field">
+          <label className="form-label" htmlFor="cap-tipo">
+            Tipo de pago
+            {isConsulta(tipo) && <span className="auto-note">por la hora, <span className="num">{hora}</span></span>}
+          </label>
+          <select id="cap-tipo" ref={tipoRef} className="form-select" value={tipo} onChange={(e) => changeTipo(e.target.value)} aria-keyshortcuts="Alt+T">
+            {TIPOS_PAGO.map(t => (
+              <option key={t} value={t} disabled={t === tipoNoAplicable}>
+                {TIPO_LABELS[t]}{isConsulta(t) ? ` (${HORARIO_LABELS[t]})` : ''}
+              </option>
+            ))}
+          </select>
+          {TIPO_NOTAS[tipo] && <span className="form-hint">{TIPO_NOTAS[tipo]}</span>}
+        </div>
+
+        <div className="form-group capture-monto">
+          <label className="form-label" htmlFor="cap-monto">
+            Pago por {TIPO_LABELS[tipo].toLowerCase()}
+            {montoEditado && <button type="button" className="link-btn" onClick={() => setMontoManual(null)}>usar {money(pago.baseSugerida)}</button>}
+          </label>
+          <input id="cap-monto" ref={montoRef} type="number" min="0" step="0.01" inputMode="decimal"
+            className={`form-input num ${montoEditado ? 'is-edited' : ''}`} value={monto}
+            onChange={(e) => setMontoManual(e.target.value)} onFocus={(e) => e.target.select()} aria-keyshortcuts="Alt+M" />
+          {pago.anulaConsulta && montoManual === null && (
+            <span className="form-hint rule-note">A partir del {PUNTOS_SIN_CONSULTA}.º punto de sutura no se paga la consulta.</span>
+          )}
+        </div>
+
+        <fieldset className="capture-extras">
+          <legend className="form-label">Extras</legend>
+          <div className="extras-row">
+            <label className="check" title="Alt+C">
+              <input type="checkbox" checked={programacion} onChange={(e) => setProgramacion(e.target.checked)} aria-keyshortcuts="Alt+C" />
+              Programación de cirugía
+              {programacion && <span className="muted num">{money(pago.montoProgramacion)}</span>}
+            </label>
+
+            <span className="check-group">
+              <label className="check" title="Alt+S">
+                <input type="checkbox" checked={sutura} onChange={(e) => toggle(setSutura, e.target.checked, puntosRef)} aria-keyshortcuts="Alt+S" />
+                Puntos de sutura
+              </label>
+              {sutura && (
+                <>
+                  <select ref={puntosRef} className="form-select sm num puntos-select" value={puntos} onChange={(e) => setPuntos(Number(e.target.value))} aria-label="Número de puntos de sutura">
+                    {Array.from({ length: MAX_PUNTOS_SUTURA }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? 'punto' : 'puntos'}</option>)}
+                  </select>
+                  <span className="muted num">{money(pago.montoSutura)}</span>
+                </>
+              )}
+            </span>
+
+            <span className="check-group">
+              <label className="check" title="Alt+H">
+                <input type="checkbox" checked={hosp} onChange={(e) => toggle(setHosp, e.target.checked, diasRef)} aria-keyshortcuts="Alt+H" />
+                Hospitalización por día
+              </label>
+              {hosp && (
+                <>
+                  <select ref={diasRef} className="form-select sm num puntos-select" value={dias} onChange={(e) => setDias(Number(e.target.value))} aria-label="Días de hospitalización">
+                    {Array.from({ length: MAX_DIAS_HOSP }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? 'día' : 'días'}</option>)}
+                  </select>
+                  <span className="muted num">{money(pago.montoDiasHosp)}</span>
+                </>
+              )}
+            </span>
+
+            <span className="check-group proc-group">
+              <select ref={procRef} className="form-select sm" value={procPendiente}
+                onChange={(e) => setProcPendiente(e.target.value)}
+                aria-label="Procedimiento" aria-keyshortcuts="Alt+P" title="Alt+P, Enter para agregar">
+                <option value="">Procedimiento…</option>
+                {PROCEDIMIENTOS.map(p => (
+                  <option key={p.clave} value={p.clave}>{p.nombre}, {money(honorarios?.[procKey(p.clave)] ?? p.monto)}</option>
+                ))}
+              </select>
+              <button type="button" className="btn" onClick={addProcedimiento} disabled={!procPendiente}>Agregar</button>
+            </span>
+          </div>
+
+          {hosp && (
+            <p className="form-hint rule-note">
+              Solo si el ingreso lo captó el médico de guardia. No aplica a pacientes de médicos externos, del Dr. López Victoria ni a pacientes quirúrgicos.
+            </p>
+          )}
+
+          {procedimientos.length > 0 && (
+            <ul className="proc-list" aria-label="Procedimientos agregados">
+              {pago.procedimientosDetalle.map((p, i) => (
+                <li key={`${p.clave}-${i}`}>
+                  {p.nombre} <span className="num muted">{money(p.monto)}</span>
+                  <button type="button" className="chip-remove" onClick={() => removeProcedimiento(i)} aria-label={`Quitar ${p.nombre}`}>
+                    <X size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
+
+        <div className="capture-total" aria-live="polite">
+          <span className="form-label">Total al médico</span>
+          <strong className="num">{money(pago.total)}</strong>
+          {desglose.length > 0 && (
+            <span className="muted capture-breakdown num">
+              {money(pago.base)} {TIPO_LABELS[tipo].toLowerCase()} + {desglose.join(' + ')}
+            </span>
+          )}
+        </div>
+
+        <div className="capture-submit">
+          {isEdit && <button type="button" className="btn btn-lg" onClick={onCancel}>Cancelar</button>}
+          <button type="submit" className="btn btn-primary btn-lg" disabled={saving} aria-keyshortcuts="Control+Enter" title={`${MOD}+Enter`}>
+            {saving ? 'Guardando…' : isEdit ? 'Guardar cambios' : 'Guardar'}
+          </button>
+        </div>
+      </div>
+
+      <div className="capture-foot">
+        {error ? (
+          <p className="form-error" role="alert"><AlertCircle size={14} /> {error}</p>
+        ) : (
+          <p className="form-hint">
+            Consulta general {HORARIO_LABELS.general} y nocturna {HORARIO_LABELS.nocturna}, por la hora de captura. Los montos se pueden cambiar.
+          </p>
+        )}
+        <ul className="shortcuts" aria-label="Atajos de teclado">
+          <li><kbd>Enter</kbd> siguiente campo, guarda desde Médico</li>
+          <li><kbd>{MOD}</kbd>+<kbd>Enter</kbd> guardar</li>
+          <li><kbd>Esc</kbd> {isEdit ? 'cancelar' : 'limpiar'}</li>
+          <li><kbd>F2</kbd> folio</li>
+          <li><kbd>Alt</kbd>+<kbd>V</kbd> visita, <kbd>Alt</kbd>+<kbd>T</kbd> tipo, <kbd>Alt</kbd>+<kbd>M</kbd> monto</li>
+          <li><kbd>Alt</kbd>+<kbd>C</kbd> programación, <kbd>Alt</kbd>+<kbd>S</kbd> sutura, <kbd>Alt</kbd>+<kbd>H</kbd> hosp. por día, <kbd>Alt</kbd>+<kbd>P</kbd> procedimiento</li>
+          <li>En fecha: <kbd>H</kbd> hoy, <kbd>−</kbd> <kbd>+</kbd> día</li>
+        </ul>
+      </div>
+    </form>
+  );
+}

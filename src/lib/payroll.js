@@ -1,10 +1,14 @@
 // ================================================================
 // Nómina semanal de médicos
-// Cuentan todas las consultas capturadas de lunes a domingo.
-// Honorario fijo por tipo (general / nocturna), congelado al capturar.
-// Un Excel por médico.
+// Formato tomado de la nómina real de la clínica ("NOMINA SEMANAL"):
+// secciones CONSULTAS, CORTA ESTANCIA, INGRESOS, CIRUGIAS y TURNOS,
+// cada una con su SUBTOTAL, y un TOTAL al final.
+// Semana de lunes a domingo; un Excel por médico.
 // ================================================================
-import { VISITA_LABELS, TIPO_LABELS, TIPOS_PAGO, totalDe, extrasDe, isConsulta, PUNTOS_SIN_CONSULTA } from './consultas';
+import {
+  TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
+  turnoInfo, turnoEnDiaTabulador, PUNTOS_SIN_CONSULTA,
+} from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
 export const toISODate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -53,53 +57,130 @@ export const shortDate = (iso) => {
   return `${days[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 };
 
+export const ddmmyy = (iso) => {
+  const d = fromISODate(iso);
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)}`;
+};
+
+/** Secciones de la nómina, en el orden del formato de la clínica. */
+export const SECCIONES = [
+  { clave: 'consultas', titulo: 'CONSULTAS' },
+  { clave: 'corta_estancia', titulo: 'CORTA ESTANCIA' },
+  { clave: 'ingresos', titulo: 'INGRESOS' },
+  { clave: 'cirugias', titulo: 'CIRUGIAS' },
+  { clave: 'turnos', titulo: 'TURNOS' },
+];
+
+const seccionDeTipo = (tipo) => {
+  if (isConsulta(tipo)) return 'consultas';
+  if (tipo === 'corta_estancia') return 'corta_estancia';
+  return 'ingresos';
+};
+
+/** Renglones de nómina que genera una consulta (el pago principal y cada extra). */
+export const lineasDeConsulta = (c) => {
+  const seccion = seccionDeTipo(c.tipo);
+  const base = { fecha: c.fecha, folio: c.folio, nombre: c.paciente, ref: { tipo: 'consulta', id: c.id } };
+  const lineas = [];
+  const puntos = Number(c.puntos_sutura) || 0;
+  const sinConsulta = isConsulta(c.tipo) && puntos >= PUNTOS_SIN_CONSULTA && !(Number(c.honorario) > 0);
+  lineas.push({
+    ...base,
+    seccion,
+    servicio: (SERVICIO_NOMINA[c.tipo] || c.tipo) + (sinConsulta ? ` (NO SE PAGA, ${PUNTOS_SIN_CONSULTA}+ PUNTOS)` : ''),
+    monto: Number(c.honorario) || 0,
+    principal: true,
+  });
+  if (puntos > 0) {
+    lineas.push({ ...base, seccion, servicio: `SUTURA (${puntos} ${puntos === 1 ? 'PUNTO' : 'PUNTOS'})`, monto: Number(c.monto_sutura) || 0 });
+  }
+  const procs = procedimientosGuardados(c);
+  if (procs.length) {
+    for (const p of procs) lineas.push({ ...base, seccion, servicio: p.nombre.toUpperCase(), monto: Number(p.monto) || 0 });
+  } else if (Number(c.monto_procedimiento) > 0) {
+    lineas.push({ ...base, seccion, servicio: 'PROCEDIMIENTOS', monto: Number(c.monto_procedimiento) || 0 });
+  }
+  const dias = Number(c.dias_hospitalizacion) || 0;
+  if (dias > 0) {
+    lineas.push({ ...base, seccion: 'ingresos', servicio: `HOSPITALIZACION (${dias} ${dias === 1 ? 'DIA' : 'DIAS'})`, monto: Number(c.monto_dias_hosp) || 0 });
+  }
+  if (c.programacion_cirugia) {
+    lineas.push({ ...base, seccion: 'cirugias', servicio: 'PROGRAMACION DE CIRUGIA', monto: Number(c.monto_programacion) || 0 });
+  }
+  return lineas;
+};
+
+export const lineaDeTurno = (t) => {
+  const info = turnoInfo(t.tipo);
+  return {
+    seccion: 'turnos',
+    fecha: t.fecha,
+    turno: info.turno,
+    guardia: info.guardia,
+    nombre: info.nombre,
+    monto: Number(t.monto) || 0,
+    fueraDeDia: !turnoEnDiaTabulador(t.tipo, t.fecha),
+    ref: { tipo: 'turno', id: t.id },
+  };
+};
+
 /** Conteo por tipo de pago: "2 consultas generales, 1 cirugía programada". */
 const PLURALES = {
   general: ['consulta general', 'consultas generales'],
   nocturna: ['consulta nocturna', 'consultas nocturnas'],
-  hospitalizacion: ['hospitalización', 'hospitalizaciones'],
+  corta_estancia: ['corta estancia', 'cortas estancias'],
+  hospitalizacion: ['ingreso hospitalario', 'ingresos hospitalarios'],
   cirugia_programada: ['cirugía programada', 'cirugías programadas'],
   ingreso_programado: ['ingreso programado', 'ingresos programados'],
-  corta_estancia: ['corta estancia', 'cortas estancias'],
 };
-export const resumenTipos = (rows) => TIPOS_PAGO
-  .map(t => [t, rows.filter(r => r.tipo === t).length])
-  .filter(([, n]) => n > 0)
-  .map(([t, n]) => `${n} ${(PLURALES[t] || [t, t])[n === 1 ? 0 : 1]}`)
-  .join(', ');
+export const resumenTipos = (rows, turnos = []) => {
+  const parts = TIPOS_PAGO
+    .map(t => [t, rows.filter(r => r.tipo === t).length])
+    .filter(([, n]) => n > 0)
+    .map(([t, n]) => `${n} ${(PLURALES[t] || [t, t])[n === 1 ? 0 : 1]}`);
+  if (turnos.length) parts.push(`${turnos.length} ${turnos.length === 1 ? 'turno' : 'turnos'}`);
+  return parts.join(', ');
+};
 
-/** Agrupa las consultas de la semana por médico. */
-export const buildWeeklyPayroll = (consultas, monday, doctorsCatalog = []) => {
+/** Agrupa la semana por médico, con las secciones de la nómina. */
+export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = []) => {
   const { start, end } = weekRange(monday);
-  const inWeek = consultas.filter(c => c.fecha >= start && c.fecha <= end);
-
+  const enSemana = (x) => x.fecha >= start && x.fecha <= end;
   const byDoctor = new Map();
-  for (const c of inWeek) {
-    const name = (c.doctor_name || 'Sin médico asignado').trim();
+  const doctorEntry = (rawName) => {
+    const name = (rawName || 'Sin médico asignado').trim();
     if (!byDoctor.has(name)) {
       const fromCatalog = doctorsCatalog.find(d => d.full_name === name);
       byDoctor.set(name, {
         name,
         specialty: fromCatalog?.specialty || '',
         inCatalog: Boolean(fromCatalog),
-        rows: [],
+        consultas: [],
+        turnos: [],
       });
     }
-    byDoctor.get(name).rows.push({
-      ...c,
-      base: Number(c.honorario) || 0,
-      extras: (Number(c.monto_programacion) || 0) + (Number(c.monto_sutura) || 0) + (Number(c.monto_procedimiento) || 0),
-      fee: totalDe(c),
-    });
-  }
+    return byDoctor.get(name);
+  };
+
+  for (const c of consultas.filter(enSemana)) doctorEntry(c.doctor_name).consultas.push(c);
+  for (const t of turnos.filter(enSemana)) doctorEntry(t.doctor_name).turnos.push(t);
 
   const doctors = [...byDoctor.values()].map(doc => {
-    doc.rows.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
+    doc.consultas.sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
+    doc.turnos.sort((a, b) => a.fecha.localeCompare(b.fecha));
+    const secciones = Object.fromEntries(SECCIONES.map(s => [s.clave, []]));
+    for (const c of doc.consultas) for (const l of lineasDeConsulta(c)) secciones[l.seccion].push(l);
+    for (const t of doc.turnos) secciones.turnos.push(lineaDeTurno(t));
+    const subtotales = Object.fromEntries(SECCIONES.map(s => [s.clave, secciones[s.clave].reduce((sum, l) => sum + l.monto, 0)]));
+    const total = Object.values(subtotales).reduce((a, b) => a + b, 0);
     return {
       ...doc,
-      total: doc.rows.reduce((s, r) => s + r.fee, 0),
-      resumen: resumenTipos(doc.rows),
-      missingFees: doc.rows.filter(r => !r.fee).length,
+      secciones,
+      subtotales,
+      total,
+      resumen: resumenTipos(doc.consultas, doc.turnos),
+      missingFees: doc.consultas.filter(c => !totalDe(c)).length + doc.turnos.filter(t => !Number(t.monto)).length,
+      turnosFueraDeDia: secciones.turnos.filter(l => l.fueraDeDia).length,
     };
   }).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
@@ -108,7 +189,8 @@ export const buildWeeklyPayroll = (consultas, monday, doctorsCatalog = []) => {
     end,
     doctors,
     totals: {
-      consults: inWeek.length,
+      consults: consultas.filter(enSemana).length,
+      turnos: turnos.filter(enSemana).length,
       fees: doctors.reduce((s, d) => s + d.total, 0),
     },
   };
@@ -119,7 +201,17 @@ const slug = (s) => s
   .replace(/[^A-Za-z0-9]+/g, '_')
   .replace(/^_|_$/g, '');
 
-/** Genera y descarga el Excel de un médico. */
+const semanaTexto = (monday) => {
+  const a = fromISODate(monday);
+  const b = fromISODate(addDays(monday, 6));
+  const ma = MONTHS[a.getMonth()].toUpperCase();
+  const mb = MONTHS[b.getMonth()].toUpperCase();
+  return a.getMonth() === b.getMonth()
+    ? `${a.getDate()} AL ${b.getDate()} DE ${mb} ${b.getFullYear()}`
+    : `${a.getDate()} DE ${ma} AL ${b.getDate()} DE ${mb} ${b.getFullYear()}`;
+};
+
+/** Genera y descarga el Excel de un médico con el formato de nómina de la clínica. */
 export const downloadDoctorExcel = async (doctor, monday, preparedBy) => {
   const { default: ExcelJS } = await import('exceljs');
   const { start, end } = weekRange(monday);
@@ -128,103 +220,125 @@ export const downloadDoctorExcel = async (doctor, monday, preparedBy) => {
   wb.creator = 'Clínica Médica El Rosario';
   wb.created = new Date();
 
-  const ws = wb.addWorksheet('Nómina', {
-    pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 },
+  const ws = wb.addWorksheet('CONSULTAS', {
+    pageSetup: { orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } },
   });
 
-  // A Folio, B Fecha, C Hora, D Paciente, E Visita, F Tipo de pago, G Extras, H Pago, I Extras $, J Total
+  // Columnas como en la nómina de la clínica: B fecha, C folio, D:E nombre, F:G servicio, H:I honorarios
   ws.columns = [
-    { key: 'folio', width: 11 },
-    { key: 'fecha', width: 12 },
-    { key: 'hora', width: 8 },
-    { key: 'paciente', width: 32 },
-    { key: 'visita', width: 13 },
-    { key: 'tipo', width: 20 },
-    { key: 'extras', width: 34 },
-    { key: 'base', width: 13 },
-    { key: 'montoExtras', width: 13 },
-    { key: 'total', width: 14 },
+    { width: 3 }, { width: 11 }, { width: 10 }, { width: 22 }, { width: 22 },
+    { width: 18 }, { width: 12 }, { width: 6 }, { width: 12 },
   ];
 
   const brand = 'FF1E3F89';
   const money = '"$"#,##0.00';
+  const thin = { style: 'thin', color: { argb: 'FF9AA3AF' } };
+  const box = { top: thin, left: thin, bottom: thin, right: thin };
+  const fillHead = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EDF8' } };
 
-  ws.mergeCells('A1:J1');
-  ws.getCell('A1').value = 'Clínica Médica El Rosario';
-  ws.getCell('A1').font = { bold: true, size: 14, color: { argb: brand } };
+  const set = (addr, value, style = {}) => {
+    const cell = ws.getCell(addr);
+    cell.value = value;
+    Object.assign(cell, style);
+    return cell;
+  };
+  const merge = (range, value, style) => {
+    ws.mergeCells(range);
+    return set(range.split(':')[0], value, style);
+  };
 
-  ws.mergeCells('A2:J2');
-  ws.getCell('A2').value = `Honorarios de la semana del ${weekLabel(monday)}`;
-  ws.getCell('A2').font = { size: 12 };
+  merge('D1:F1', 'AREA DE ADMINISTRACION', { font: { bold: true, size: 13, color: { argb: brand } }, alignment: { horizontal: 'center' } });
+  merge('G1:I1', 'NOMINA SEMANAL', { font: { bold: true, size: 13 }, alignment: { horizontal: 'center' } });
+  set('B2', 'Clínica Médica El Rosario', { font: { size: 9, color: { argb: 'FF545D6A' } } });
 
-  ws.getCell('A4').value = 'Médico';
-  ws.mergeCells('B4:E4');
-  ws.getCell('B4').value = doctor.name;
-  ws.getCell('A5').value = 'Especialidad';
-  ws.mergeCells('B5:E5');
-  ws.getCell('B5').value = doctor.specialty || '';
-  ['A4', 'A5', 'B4'].forEach(c => { ws.getCell(c).font = { bold: true }; });
+  set('B3', 'SEMANA:', { font: { bold: true } });
+  merge('C3:D3', semanaTexto(monday));
+  set('E3', 'FECHA DE PAGO:', { font: { bold: true }, alignment: { horizontal: 'right' } });
+  merge('F3:I3', '', { border: { bottom: thin } });
 
-  const headerRow = ws.getRow(7);
-  headerRow.values = ['Folio', 'Fecha', 'Hora', 'Paciente', 'Visita', 'Tipo de pago', 'Extras', 'Pago', 'Extras $', 'Total'];
-  headerRow.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-  headerRow.eachCell(cell => {
-    cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: brand } };
-  });
-  [8, 9, 10].forEach(i => { headerRow.getCell(i).alignment = { horizontal: 'right' }; });
+  set('B5', 'NOMBRE:', { font: { bold: true } });
+  merge('C5:D5', doctor.name.toUpperCase(), { font: { bold: true } });
+  set('E5', 'PUESTO:', { font: { bold: true }, alignment: { horizontal: 'right' } });
+  merge('F5:I5', (doctor.specialty || 'Médico General').toUpperCase());
 
-  let rowIndex = 8;
-  for (const r of doctor.rows) {
-    const row = ws.getRow(rowIndex++);
-    const extrasTxt = extrasDe(r);
-    const nota = isConsulta(r.tipo) && Number(r.puntos_sutura) >= PUNTOS_SIN_CONSULTA ? ' (no se paga consulta)' : '';
-    row.values = [
-      r.folio,
-      fromISODate(r.fecha),
-      r.hora?.slice(0, 5) || '',
-      r.paciente,
-      VISITA_LABELS[r.visita] || '',
-      TIPO_LABELS[r.tipo] || r.tipo,
-      extrasTxt ? extrasTxt + nota : '',
-      r.base,
-      r.extras,
-      r.fee,
-    ];
-    row.getCell(2).numFmt = 'dd/mm/yyyy';
-    [8, 9, 10].forEach(i => { row.getCell(i).numFmt = money; });
-    row.getCell(10).font = { bold: true };
-    if (!r.fee) {
-      row.getCell(10).note = 'Sin honorario. Revisar antes de pagar.';
-      row.getCell(10).font = { color: { argb: 'FFB42318' }, bold: true };
+  let r = 7;
+  const subtotalCells = [];
+
+  const headerRow = (cols) => {
+    const [a, b, c, d] = cols;
+    if (b === null) {
+      merge(`B${r}:C${r}`, a);
+    } else {
+      set(`B${r}`, a);
+      set(`C${r}`, b);
     }
-    row.eachCell(cell => {
-      cell.border = { bottom: { style: 'hair', color: { argb: 'FFB8BDC5' } } };
-    });
+    merge(`D${r}:E${r}`, c);
+    merge(`F${r}:G${r}`, d);
+    merge(`H${r}:I${r}`, 'HONORARIOS');
+    for (const col of ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) {
+      const cell = ws.getCell(`${col}${r}`);
+      cell.font = { bold: true, size: 9 };
+      cell.fill = fillHead;
+      cell.border = box;
+      cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    }
+    r++;
+  };
+
+  for (const sec of SECCIONES) {
+    const lineas = doctor.secciones[sec.clave] || [];
+    set(`B${r}`, sec.titulo, { font: { bold: true, color: { argb: brand } } });
+    r++;
+
+    if (sec.clave === 'turnos') headerRow(['FECHA', null, 'TURNO', 'GUARDIA']);
+    else if (sec.clave === 'cirugias') headerRow(['FECHA', 'FOLIO', 'NOMBRE DE PX', 'CIRUGIA']);
+    else headerRow(['FECHA', 'FOLIO', 'NOMBRE', 'SERVICIO']);
+
+    const first = r;
+    const filas = lineas.length ? lineas : [null];
+    for (const l of filas) {
+      if (sec.clave === 'turnos') {
+        merge(`B${r}:C${r}`, l ? fromISODate(l.fecha) : null, { numFmt: 'dd/mm/yy', alignment: { horizontal: 'center' } });
+        merge(`D${r}:E${r}`, l ? l.turno : null);
+        merge(`F${r}:G${r}`, l ? l.guardia : null, { alignment: { horizontal: 'center' } });
+      } else {
+        set(`B${r}`, l ? fromISODate(l.fecha) : null, { numFmt: 'dd/mm/yy', alignment: { horizontal: 'center' } });
+        const folioNum = l && /^\d+$/.test(String(l.folio)) ? Number(l.folio) : (l ? l.folio : null);
+        set(`C${r}`, folioNum, { alignment: { horizontal: 'center' } });
+        merge(`D${r}:E${r}`, l ? String(l.nombre || '').toUpperCase() : null);
+        merge(`F${r}:G${r}`, l ? l.servicio : null);
+      }
+      merge(`H${r}:I${r}`, l ? l.monto : null, { numFmt: money });
+      for (const col of ['B', 'C', 'D', 'E', 'F', 'G', 'H', 'I']) ws.getCell(`${col}${r}`).border = box;
+      if (l && !l.monto) ws.getCell(`H${r}`).font = { color: { argb: 'FFB42318' } };
+      r++;
+    }
+    const last = r - 1;
+
+    merge(`F${r}:G${r}`, 'SUBTOTAL', { font: { bold: true }, alignment: { horizontal: 'right' } });
+    merge(`H${r}:I${r}`, { formula: `SUM(H${first}:I${last})`, result: doctor.subtotales[sec.clave] }, { numFmt: money, font: { bold: true }, border: box });
+    subtotalCells.push(`H${r}`);
+    r += 2;
   }
 
-  const last = Math.max(8, rowIndex - 1);
-  const resumen = rowIndex + 1;
-  ws.getCell(`D${resumen}`).value = doctor.resumen;
-  ws.getCell(`I${resumen}`).value = 'Total';
-  ws.getCell(`J${resumen}`).value = { formula: `SUM(J8:J${last})`, result: doctor.total };
-  ws.getCell(`J${resumen}`).numFmt = money;
-  ws.getRow(resumen).font = { bold: true };
-  ws.getCell(`J${resumen}`).border = { top: { style: 'thin' }, bottom: { style: 'double' } };
+  merge(`F${r}:G${r}`, 'TOTAL', { font: { bold: true, size: 12 }, alignment: { horizontal: 'right' } });
+  merge(`H${r}:I${r}`, { formula: `SUM(${subtotalCells.join(',')})`, result: doctor.total }, {
+    numFmt: money,
+    font: { bold: true, size: 12 },
+    border: { top: thin, left: thin, right: thin, bottom: { style: 'double' } },
+  });
 
-  const notes = resumen + 3;
-  ws.getCell(`A${notes}`).value = `Elaboró: ${preparedBy || 'Recepción'}`;
-  ws.getCell(`G${notes}`).value = 'Recibí: ______________________________';
-  ws.getCell(`A${notes + 1}`).value = `Generado el ${new Date().toLocaleString('es-MX')}`;
-  ws.getCell(`A${notes + 1}`).font = { color: { argb: 'FF545D6A' }, size: 9 };
-
-  ws.views = [{ state: 'frozen', ySplit: 7 }];
+  r += 4;
+  set(`B${r}`, `Elaboró: ${preparedBy || 'Recepción'}`);
+  merge(`E${r}:I${r}`, 'Recibí: ______________________________');
+  set(`B${r + 1}`, `Generado el ${new Date().toLocaleString('es-MX')}`, { font: { size: 8, color: { argb: 'FF545D6A' } } });
 
   const buffer = await wb.xlsx.writeBuffer();
   const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `Nomina_${slug(doctor.name)}_${start}_al_${end}.xlsx`;
+  a.download = `NOMINA_${slug(doctor.name).toUpperCase()}_${start}_al_${end}.xlsx`;
   document.body.appendChild(a);
   a.click();
   a.remove();

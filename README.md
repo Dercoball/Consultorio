@@ -44,9 +44,11 @@ Es idempotente, así que se puede correr más de una vez. Después capturen el h
 Corran en este orden en el SQL Editor, después de `supabase_nomina.sql`:
 
 1. `supabase_captura.sql`: tablas `consultas` y `honorarios`.
-2. `supabase_extras.sql`: tipo de pago, extras (programación de cirugía, puntos de sutura, procedimientos), visita (primera vez / subsecuente) y los precios de consulta general ($125) y nocturna ($150).
+2. `supabase_extras.sql`: tipo de pago, extras, visita (primera vez / subsecuente) y precios de consulta general y nocturna.
 
-Ambos son idempotentes. Los demás montos se capturan en **Nómina > Honorarios**.
+3. `supabase_tabulador.sql`: precios del tabulador "Honorarios médico general 2026 (50 %)", lista de procedimientos, hospitalización por día y la tabla `turnos`.
+
+Todos son idempotentes. Los montos se ajustan en **Nómina > Honorarios**.
 
 ### 4. Ejecutar en Desarrollo
 ```bash

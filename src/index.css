@@ -1448,3 +1448,162 @@ kbd {
 /* Alinear los campos arriba: el aviso de la regla de sutura no debe desplazar las etiquetas vecinas */
 .capture-grid { align-items: start; }
 .capture-grid .capture-total, .capture-grid .capture-submit { align-self: end; }
+
+/* ================================================================
+   Edición, procedimientos, turnos y vista previa de nómina
+   ================================================================ */
+.capture-form.is-editing { border-top-color: var(--ocre); }
+.edit-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sheet-2);
+  font-size: var(--fs-sm);
+}
+.edit-banner strong { color: var(--ocre); font-size: var(--fs-md); }
+.capture-submit { display: flex; gap: 8px; }
+
+.proc-group .form-select { max-width: 320px; }
+.proc-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.proc-list li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  background: var(--sheet-2);
+  font-size: var(--fs-sm);
+}
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ink-2);
+}
+.chip-remove:hover { background: var(--red-wash); color: var(--red); }
+
+/* Formulario de turnos */
+.turno-form { margin-bottom: 20px; border-top: 4px solid var(--brand); }
+.turno-form.is-editing { border-top-color: var(--ocre); margin-bottom: 0; }
+.turno-grid {
+  display: grid;
+  grid-template-columns: 170px minmax(220px, 1fr) minmax(240px, 1fr) 160px auto;
+  gap: 12px 16px;
+  align-items: end;
+  padding: 16px 16px 8px;
+}
+.turno-grid .form-input, .turno-grid .form-select { height: 40px; }
+.turno-submit { display: flex; gap: 8px; }
+
+/* Tarjetas por médico en el corte */
+.doctor-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  gap: 16px;
+}
+.doctor-card { display: flex; flex-direction: column; }
+.doctor-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px 8px;
+}
+.subtotals {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  margin-top: auto;
+}
+.subtotals > div { padding: 8px 10px; border-right: 1px solid var(--line); min-width: 0; }
+.subtotals > div:last-child { border-right: 0; }
+.subtotals dt { font-size: var(--fs-xs); color: var(--ink-2); }
+.subtotals dd { font-weight: 600; font-size: var(--fs-sm); }
+.subtotals .is-zero dd { color: var(--ink-3); font-weight: 400; }
+.doctor-card-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 14px; }
+
+/* Modales grandes */
+.modal.sheet-modal { max-width: 1040px; }
+.modal.edit-modal { max-width: 1240px; border-top: 0; background: transparent; box-shadow: none; border: 0; }
+.modal.edit-modal .capture-form, .modal.edit-modal .turno-form { margin: 0; box-shadow: var(--shadow-pop); }
+.modal-overlay.modal-top { z-index: 110; }
+
+/* Hoja de nómina (vista previa) */
+.sheet { display: flex; flex-direction: column; gap: 14px; }
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--brand);
+}
+.sheet-title { display: flex; flex-direction: column; }
+.sheet-title strong { color: var(--pen); text-transform: uppercase; letter-spacing: 0.02em; }
+.sheet-title span { font-weight: 600; text-transform: uppercase; font-size: var(--fs-sm); }
+.sheet-meta { display: grid; grid-template-columns: auto auto; gap: 2px 16px; font-size: var(--fs-sm); }
+.sheet-meta > div { display: contents; }
+.sheet-meta dt { color: var(--ink-2); }
+.sheet-section-title { font-size: var(--fs-sm); font-weight: 700; color: var(--pen); margin-bottom: 4px; }
+.sheet-table { border: 1px solid var(--line); }
+.sheet-table th { background: var(--select-wash); }
+.sheet-table td { padding: 6px 10px; }
+.sheet-empty { padding: 8px 10px; font-size: var(--fs-sm); }
+.sheet-total {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 16px;
+  padding: 10px 12px;
+  border-top: 2px solid var(--brand);
+  font-weight: 700;
+}
+.sheet-total strong { font-size: 22px; }
+
+/* Honorarios agrupados */
+.fees-blocks { display: flex; flex-direction: column; gap: 20px; padding: 16px; }
+.fees-blocks .fees-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); padding: 0; gap: 12px 16px; }
+
+@media (max-width: 1180px) {
+  .turno-grid { grid-template-columns: 1fr 1fr; }
+  .turno-submit { justify-self: end; }
+}
+@media (max-width: 900px) {
+  .doctor-cards { grid-template-columns: 1fr; }
+  .subtotals { grid-template-columns: repeat(3, 1fr); }
+  .subtotals > div:nth-child(3) { border-right: 0; }
+}
+@media (max-width: 600px) {
+  .turno-grid { grid-template-columns: 1fr; }
+  .subtotals { grid-template-columns: 1fr 1fr; }
+  .subtotals > div { border-right: 0; }
+  .modal.edit-modal { min-height: auto; }
+}
+
+/* Ajustes: tarjetas alineadas y extras a todo lo ancho */
+.doctor-cards > .panel + .panel { margin-top: 0; }
+.capture-grid .capture-extras { grid-column: 1 / -1; }
+.capture-grid .capture-total { grid-column: 1 / span 3; }
+.capture-extras .extras-row { gap: 10px 28px; }
+@media (max-width: 1180px) {
+  .capture-grid .capture-total { grid-column: 1 / 2; }
+}
+@media (max-width: 600px) {
+  .capture-grid .capture-total { grid-column: 1 / -1; }
+}
