@@ -20,3 +20,22 @@ ALTER TABLE public.turnos
 
 ALTER TABLE public.turnos DROP CONSTRAINT IF EXISTS turnos_guardia_check;
 ALTER TABLE public.turnos ADD CONSTRAINT turnos_guardia_check CHECK (guardia IS NULL OR guardia IN ('MATUTINO', 'NOCTURNO', '24 HRS'));
+
+-- Puesto del médico en la nómina de cada semana (guardia, apoyo u hospitalización)
+CREATE TABLE IF NOT EXISTS public.roles_nomina (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    semana DATE NOT NULL,                 -- lunes de la semana
+    doctor_name TEXT NOT NULL,
+    rol TEXT NOT NULL CHECK (rol IN ('guardia', 'apoyo', 'hospitalizacion')),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL,
+    UNIQUE (semana, doctor_name)
+);
+
+ALTER TABLE public.roles_nomina ENABLE ROW LEVEL SECURITY;
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'roles_nomina' AND policyname = 'Acceso a puestos') THEN
+        CREATE POLICY "Acceso a puestos" ON public.roles_nomina FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+    END IF;
+END $$;

@@ -582,6 +582,55 @@ export const deleteAjuste = async ({ semana, doctor_name }) => {
 };
 
 // ---------------------------------------------------------------
+// Puesto del médico en la nómina de la semana: de guardia, de apoyo
+// o de hospitalización (uno por médico y semana)
+// ---------------------------------------------------------------
+const ROLES_KEY = 'elrosario_demo_roles';
+const readRoles = () => JSON.parse(localStorage.getItem(ROLES_KEY) || '[]');
+const writeRoles = (rows) => localStorage.setItem(ROLES_KEY, JSON.stringify(rows));
+
+export const rolNombre = (clave) => ROLES_TURNO.find(r => r.clave === clave)?.nombre || '';
+
+/** Puestos elegidos en la semana que empieza en `semana` (lunes, YYYY-MM-DD). */
+export const fetchRoles = async (semana) => {
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client.from('roles_nomina').select('*').eq('semana', semana);
+      if (!error && data) return data;
+      console.error('No se pudieron leer los puestos de Supabase:', error?.message);
+    } catch (e) {
+      console.error('No se pudieron leer los puestos de Supabase:', e);
+    }
+    return [];
+  }
+  return readRoles().filter(r => r.semana === semana);
+};
+
+export const saveRol = async ({ semana, doctor_name, rol }) => {
+  const row = { semana, doctor_name, rol };
+  const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('roles_nomina')
+        .upsert([{ ...row, updated_at: new Date().toISOString() }], { onConflict: 'semana,doctor_name' })
+        .select()
+        .single();
+      if (!error) return { success: true, data };
+      return { success: false, error: error?.message };
+    } catch (e) {
+      return { success: false, error: e.message };
+    }
+  }
+  const rows = readRoles().filter(r => !(r.semana === semana && r.doctor_name === doctor_name));
+  const nuevo = { ...row, id: newId('r') };
+  rows.push(nuevo);
+  writeRoles(rows);
+  return { success: true, data: nuevo };
+};
+
+// ---------------------------------------------------------------
 // Honorarios por concepto (iguales para todos los médicos)
 // ---------------------------------------------------------------
 export const fetchHonorarios = async () => {

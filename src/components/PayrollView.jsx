@@ -6,7 +6,7 @@ import {
 } from '../lib/payroll';
 import {
   fetchConsultas, fetchTurnos, createTurno, updateTurno, deleteTurno,
-  fetchAjustes, saveAjuste, deleteAjuste,
+  fetchAjustes, saveAjuste, deleteAjuste, fetchRoles, saveRol,
   TURNOS, turnoEnDiaTabulador, DIAS_24H_LABEL,
   ROLES_TURNO, guardiasDeRol, turnoDeRol, rolDeTurno, guardiaDeTurno, turnoDescripcion,
   TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
@@ -226,7 +226,7 @@ function NominaSheet({ doctor, monday, onEditConsulta, onEditTurno, onDeleteTurn
           <div><dt>Semana</dt><dd>{weekLabel(monday)}</dd></div>
           <div><dt>Fecha de pago</dt><dd className="muted">Por definir</dd></div>
           <div><dt>Nombre</dt><dd className="strong">{doctor.name}</dd></div>
-          <div><dt>Puesto</dt><dd>{doctor.specialty || 'Médico General'}</dd></div>
+          <div><dt>Puesto</dt><dd>{doctor.rolNombre || doctor.specialty || 'Médico General'}</dd></div>
         </dl>
       </div>
 
@@ -320,6 +320,7 @@ export default function PayrollView({
   const [consultas, setConsultas] = useState([]);
   const [turnos, setTurnos] = useState([]);
   const [ajustes, setAjustes] = useState([]);
+  const [roles, setRoles] = useState([]);
   const [downloading, setDownloading] = useState(null);
 
   // Vista previa y edición
@@ -340,16 +341,17 @@ export default function PayrollView({
 
   const loadWeek = useCallback(async () => {
     const { start, end } = weekRange(monday);
-    const [c, t, a] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end), fetchAjustes(start)]);
+    const [c, t, a, r] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end), fetchAjustes(start), fetchRoles(start)]);
     setConsultas(c);
     setTurnos(t);
     setAjustes(a);
+    setRoles(r);
   }, [monday]);
 
   useEffect(() => { loadWeek(); }, [loadWeek]);
 
   const thisMonday = mondayOf(toISODate(new Date()));
-  const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors, ajustes);
+  const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors, ajustes, roles);
   const missingTotal = payroll.doctors.reduce((s, d) => s + d.missingFees, 0);
   const previewDoctor = payroll.doctors.find(d => d.name === previewName) || null;
   const editConsulta = consultas.find(c => c.id === editConsultaId) || null;
@@ -410,6 +412,16 @@ export default function PayrollView({
     const res = await deleteAjuste({ semana: monday, doctor_name: doctor.name });
     if (res.success) { onNotify?.('Ajuste quitado.'); loadWeek(); }
     else onNotify?.(res.error || 'No se pudo quitar el ajuste.', 'error');
+  };
+
+  const handleRol = async (doc, rol) => {
+    const res = await saveRol({ semana: monday, doctor_name: doc.name, rol });
+    if (res.success) {
+      setRoles(prev => [...prev.filter(r => !(r.semana === monday && r.doctor_name === doc.name)), res.data]);
+      onNotify?.(`${doc.name}: ${ROLES_TURNO.find(r => r.clave === rol)?.nombre.toLowerCase()} esta semana.`);
+    } else {
+      onNotify?.(res.error || 'No se pudo guardar el puesto.', 'error');
+    }
   };
 
   const handleDeleteTurno = async (id) => {
@@ -523,6 +535,16 @@ export default function PayrollView({
                         {doc.resumen || 'Sin registros'}
                         {!doc.inCatalog && <span className="not-in-catalog">. No está en el catálogo de médicos</span>}
                       </p>
+                      <fieldset className="rol-picker">
+                        <legend className="sr-only">Puesto de {doc.name} esta semana</legend>
+                        {ROLES_TURNO.map(r => (
+                          <label key={r.clave} className={`rol-option ${doc.rol === r.clave ? 'checked' : ''}`}>
+                            <input type="radio" name={`rol-${doc.name}`} value={r.clave} checked={doc.rol === r.clave}
+                              onChange={() => handleRol(doc, r.clave)} />
+                            {r.nombre}
+                          </label>
+                        ))}
+                      </fieldset>
                       {doc.guardias.length > 0 && (
                         <ul className="guardia-chips" aria-label="Guardias de la semana">
                           {doc.guardias.map(g => (

@@ -7,7 +7,7 @@
 // ================================================================
 import {
   TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
-  turnoInfo, turnoEnDiaTabulador, guardiaDeTurno, turnoDescripcion, PUNTOS_SIN_CONSULTA,
+  turnoInfo, turnoEnDiaTabulador, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, PUNTOS_SIN_CONSULTA,
 } from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -152,8 +152,22 @@ export const resumenGuardias = (turnos = []) => {
   return [...conteo.entries()].map(([texto, n]) => ({ texto, n }));
 };
 
+/**
+ * Puesto del médico en la semana: el elegido en la nómina o, si no se ha
+ * elegido, el de los turnos que más registró (sin turnos: médico de guardia).
+ */
+const rolDelMedico = (doc, guardado) => {
+  let rol = guardado?.rol;
+  if (!rol) {
+    const conteo = {};
+    for (const t of doc.turnos) conteo[rolDeTurno(t.tipo)] = (conteo[rolDeTurno(t.tipo)] || 0) + 1;
+    rol = Object.entries(conteo).sort((a, b) => b[1] - a[1])[0]?.[0] || 'guardia';
+  }
+  return { rol, rolNombre: rolNombre(rol), rolElegido: Boolean(guardado?.rol) };
+};
+
 /** Agrupa la semana por médico, con las secciones de la nómina. */
-export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [], ajustes = []) => {
+export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [], ajustes = [], roles = []) => {
   const { start, end } = weekRange(monday);
   const enSemana = (x) => x.fecha >= start && x.fecha <= end;
   const byDoctor = new Map();
@@ -198,6 +212,7 @@ export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [
       missingFees: doc.consultas.filter(c => !totalDe(c)).length + doc.turnos.filter(t => !Number(t.monto)).length,
       turnosFueraDeDia: secciones.turnos.filter(l => l.fueraDeDia).length,
       guardias: resumenGuardias(doc.turnos),
+      ...rolDelMedico(doc, roles.find(r => r.semana === monday && r.doctor_name === doc.name)),
     };
   }).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 
@@ -276,7 +291,7 @@ export const downloadDoctorExcel = async (doctor, monday, preparedBy) => {
   set('B5', 'NOMBRE:', { font: { bold: true } });
   merge('C5:D5', doctor.name.toUpperCase(), { font: { bold: true } });
   set('E5', 'PUESTO:', { font: { bold: true }, alignment: { horizontal: 'right' } });
-  merge('F5:I5', (doctor.specialty || 'Médico General').toUpperCase());
+  merge('F5:I5', (doctor.rolNombre || doctor.specialty || 'Médico General').toUpperCase());
 
   let r = 7;
   const subtotalCells = [];

@@ -21,7 +21,7 @@ DO $$
 DECLARE
     t TEXT;
     pol RECORD;
-    tablas TEXT[] := ARRAY['services', 'patients', 'appointments', 'doctors', 'consultas', 'honorarios', 'turnos', 'ajustes_nomina'];
+    tablas TEXT[] := ARRAY['services', 'patients', 'appointments', 'doctors', 'consultas', 'honorarios', 'turnos', 'ajustes_nomina', 'roles_nomina'];
 BEGIN
     FOREACH t IN ARRAY tablas LOOP
         IF to_regclass('public.' || t) IS NULL THEN
