@@ -265,6 +265,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
     if (!sexo) { setError('Marca el sexo del paciente: M masculino o F femenino.'); focusSexo(); return; }
+    if (!edad.trim()) { setError('Escribe la edad del paciente: años, o meses con M (por ejemplo 3M).'); edadRef.current?.focus(); return; }
     if (!validAmount(monto)) {
       setError(Number(monto) < 0
         ? `El total al médico no puede ser menor que los extras (${money(montoExtras)}).`
@@ -486,7 +487,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             </div>
           </fieldset>
 
-          <div className="form-group capture-edad">
+          <div className="form-group capture-edad is-required">
             <label className="form-label" htmlFor="cap-edad">Edad</label>
             <input id="cap-edad" ref={edadRef} className="form-input num" value={edad} maxLength={8}
               onChange={(e) => setEdad(e.target.value.toUpperCase())} autoComplete="off"
