@@ -19,6 +19,7 @@ export default function Navbar({
   const navTabs = [
     { id: 'captura', label: 'Captura', key: '1' },
     { id: 'nomina', label: 'Nómina', key: '2' },
+    { id: 'hoja', label: 'Hoja Diaria', key: '3' },
   ];
 
   const isLive = Boolean(supabaseConfig?.isConfigured);
@@ -52,17 +53,6 @@ export default function Navbar({
 
         <div className="topbar-actions">
           <button
-            className="bar-chip"
-            onClick={onOpenConfig}
-            title={isLive ? 'Conectado a la base de datos' : 'Datos de prueba guardados en este navegador'}
-            aria-label={isLive ? 'Base de datos en línea' : 'Modo demo'}
-          >
-            <span className={`conn-dot ${isLive ? 'live' : ''}`} />
-            <Database size={13} />
-            <span className="chip-text">{isLive ? 'En línea' : 'Demo'}</span>
-          </button>
-
-          <button
             className="theme-switch"
             onClick={onToggleTheme}
             role="switch"
@@ -86,6 +76,13 @@ export default function Navbar({
               </summary>
               <div className="user-pop">
                 <div className="user-pop-head">{activeUser.email}</div>
+                <button
+                  className="menu-item"
+                  onClick={() => { closeMenu(); onOpenConfig(); }}
+                >
+                  <Database size={14} />
+                  {isLive ? 'Base de datos en línea' : 'Conectar base de datos'}
+                </button>
                 {onSwitchUser && (
                   <button
                     className="menu-item"

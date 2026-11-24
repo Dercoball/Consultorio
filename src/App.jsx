@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import Navbar from './components/Navbar';
 import CaptureView from './components/CaptureView';
 import PayrollView from './components/PayrollView';
+import HojaDiariaView from './components/HojaDiariaView';
 import SupabaseConfigModal from './components/SupabaseConfigModal';
 import LoginView from './components/LoginView';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
@@ -46,15 +47,16 @@ export default function App() {
     };
   });
 
-  // Pantallas: 'captura' | 'nomina'
+  // Pantallas: 'captura' | 'nomina' | 'hoja'
   const [activeTab, setActiveTab] = useState('captura');
 
-  // Alt+1 Captura, Alt+2 Nómina
+  // Alt+1 Captura, Alt+2 Nómina, Alt+3 Hoja diaria
   useEffect(() => {
     const onKey = (e) => {
       if (!e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === '1') { e.preventDefault(); setActiveTab('captura'); }
       if (e.key === '2') { e.preventDefault(); setActiveTab('nomina'); }
+      if (e.key === '3') { e.preventDefault(); setActiveTab('hoja'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -231,6 +233,8 @@ export default function App() {
             onNotify={addToast}
           />
         )}
+
+        {activeTab === 'hoja' && <HojaDiariaView doctors={doctors} />}
       </main>
 
       {isConfigModalOpen && (

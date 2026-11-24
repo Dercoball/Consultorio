@@ -7,7 +7,7 @@
 // ================================================================
 import {
   TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
-  turnoInfo, turnoEnDiaTabulador, PUNTOS_SIN_CONSULTA,
+  turnoInfo, turnoEnDiaTabulador, guardiaDeTurno, turnoDescripcion, PUNTOS_SIN_CONSULTA,
 } from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -116,7 +116,7 @@ export const lineaDeTurno = (t) => {
     seccion: 'turnos',
     fecha: t.fecha,
     turno: info.turno,
-    guardia: info.guardia,
+    guardia: guardiaDeTurno(t) || info.guardia,
     nombre: info.nombre,
     monto: Number(t.monto) || 0,
     fueraDeDia: !turnoEnDiaTabulador(t.tipo, t.fecha),
@@ -140,6 +140,16 @@ export const resumenTipos = (rows, turnos = []) => {
     .map(([t, n]) => `${n} ${(PLURALES[t] || [t, t])[n === 1 ? 0 : 1]}`);
   if (turnos.length) parts.push(`${turnos.length} ${turnos.length === 1 ? 'turno' : 'turnos'}`);
   return parts.join(', ');
+};
+
+/** Guardias de la semana por tipo: [{ texto: 'Médico de guardia, nocturno', n: 2 }]. */
+export const resumenGuardias = (turnos = []) => {
+  const conteo = new Map();
+  for (const t of turnos) {
+    const texto = turnoDescripcion(t);
+    conteo.set(texto, (conteo.get(texto) || 0) + 1);
+  }
+  return [...conteo.entries()].map(([texto, n]) => ({ texto, n }));
 };
 
 /** Agrupa la semana por médico, con las secciones de la nómina. */
@@ -187,6 +197,7 @@ export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [
       resumen: resumenTipos(doc.consultas, doc.turnos),
       missingFees: doc.consultas.filter(c => !totalDe(c)).length + doc.turnos.filter(t => !Number(t.monto)).length,
       turnosFueraDeDia: secciones.turnos.filter(l => l.fueraDeDia).length,
+      guardias: resumenGuardias(doc.turnos),
     };
   }).sort((a, b) => a.name.localeCompare(b.name, 'es'));
 

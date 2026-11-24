@@ -7,7 +7,8 @@ import {
 import {
   fetchConsultas, fetchTurnos, createTurno, updateTurno, deleteTurno,
   fetchAjustes, saveAjuste, deleteAjuste,
-  TURNOS, turnoInfo, turnoEnDiaTabulador, DIAS_24H_LABEL,
+  TURNOS, turnoEnDiaTabulador, DIAS_24H_LABEL,
+  ROLES_TURNO, guardiasDeRol, turnoDeRol, rolDeTurno, guardiaDeTurno, turnoDescripcion,
   TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
 } from '../lib/consultas';
 import ConsultaForm, { money, resolveDoctor } from './ConsultaForm';
@@ -27,8 +28,21 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, onSaved,
   const today = toISODate(new Date());
   const [fecha, setFecha] = useState(editing?.fecha || defaultFecha || today);
   const [doctorText, setDoctorText] = useState(editing?.doctor_name || '');
-  const [tipo, setTipo] = useState(editing?.tipo || 'turno_matutino');
+  const [rol, setRol] = useState(editing ? rolDeTurno(editing.tipo) : 'guardia');
+  const [guardia, setGuardia] = useState(editing ? (guardiaDeTurno(editing) || 'MATUTINO') : 'MATUTINO');
   const [montoManual, setMontoManual] = useState(editing ? String(Number(editing.monto) || 0) : null);
+  const tipo = turnoDeRol(rol, guardia);
+
+  const changeRol = (r) => {
+    setRol(r);
+    const opciones = guardiasDeRol(r);
+    if (!opciones.some(g => g.clave === guardia)) setGuardia(opciones[0].clave);
+    setMontoManual(null);
+  };
+  const changeGuardia = (g) => {
+    if (turnoDeRol(rol, g) !== tipo) setMontoManual(null);
+    setGuardia(g);
+  };
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -45,11 +59,11 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, onSaved,
     if (!doctor) { setError(doctorText.trim() ? `"${doctorText.trim()}" no coincide con un solo médico.` : 'Elige al médico.'); return; }
     if (monto === '' || Number.isNaN(Number(monto)) || Number(monto) < 0) { setError('Escribe un monto válido.'); return; }
     setSaving(true);
-    const datos = { fecha, doctor_name: doctor.full_name, tipo, monto: Number(monto) };
+    const datos = { fecha, doctor_name: doctor.full_name, tipo, guardia, monto: Number(monto) };
     const res = editing ? await updateTurno(editing.id, datos) : await createTurno(datos);
     setSaving(false);
     if (!res.success) { setError(res.error || 'No se pudo guardar el turno.'); return; }
-    onNotify?.(editing ? 'Turno corregido.' : `Turno guardado: ${turnoInfo(tipo).nombre}, ${money(datos.monto)}.`);
+    onNotify?.(editing ? 'Turno corregido.' : `Turno guardado: ${turnoDescripcion(datos)}, ${money(datos.monto)}.`);
     if (!editing) { setMontoManual(null); }
     onSaved?.(res.data);
   };
@@ -73,10 +87,21 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, onSaved,
             {activeDoctors.map(d => <option key={d.id} value={d.full_name} />)}
           </datalist>
         </div>
+        <fieldset className="turno-rol">
+          <legend className="form-label">Médico</legend>
+          <div className="radio-row">
+            {ROLES_TURNO.map(r => (
+              <label key={r.clave} className="radio">
+                <input type="radio" name={`tur-rol-${editing?.id || 'nuevo'}`} value={r.clave} checked={rol === r.clave} onChange={() => changeRol(r.clave)} />
+                {r.nombre}
+              </label>
+            ))}
+          </div>
+        </fieldset>
         <div className="form-group">
-          <label className="form-label" htmlFor="tur-tipo">Turno</label>
-          <select id="tur-tipo" className="form-select" value={tipo} onChange={(e) => { setTipo(e.target.value); setMontoManual(null); }}>
-            {TURNOS.map(t => <option key={t.clave} value={t.clave}>{t.nombre}</option>)}
+          <label className="form-label" htmlFor="tur-guardia">Tipo de guardia</label>
+          <select id="tur-guardia" className="form-select" value={guardia} onChange={(e) => changeGuardia(e.target.value)}>
+            {guardiasDeRol(rol).map(g => <option key={g.clave} value={g.clave}>{g.nombre}</option>)}
           </select>
         </div>
         <div className="form-group">
@@ -498,6 +523,15 @@ export default function PayrollView({
                         {doc.resumen || 'Sin registros'}
                         {!doc.inCatalog && <span className="not-in-catalog">. No está en el catálogo de médicos</span>}
                       </p>
+                      {doc.guardias.length > 0 && (
+                        <ul className="guardia-chips" aria-label="Guardias de la semana">
+                          {doc.guardias.map(g => (
+                            <li key={g.texto} className={`guardia-chip ${g.texto.startsWith('Médico de apoyo') ? 'is-apoyo' : ''}`}>
+                              {g.texto}{g.n > 1 && <span className="num"> × {g.n}</span>}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                       {doc.turnosFueraDeDia > 0 && (
                         <p className="rule-note form-hint">{doc.turnosFueraDeDia} {doc.turnosFueraDeDia === 1 ? 'turno' : 'turnos'} de 24 h fuera de los días del tabulador.</p>
                       )}
@@ -569,7 +603,7 @@ export default function PayrollView({
                       <td className="shrink num st-lead">{shortDate(t.fecha)}</td>
                       <td className="st-main cell-main">{t.doctor_name}</td>
                       <td>
-                        {turnoInfo(t.tipo).nombre}
+                        {turnoDescripcion(t)}
                         {!turnoEnDiaTabulador(t.tipo, t.fecha) && <span className="cell-sub rule-note">Fuera de los días del tabulador</span>}
                       </td>
                       <td className="right cell-money strong st-aside">{money(t.monto)}</td>

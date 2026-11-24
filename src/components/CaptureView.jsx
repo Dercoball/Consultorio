@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Trash2, ChevronLeft, ChevronRight, Pencil } from 'lucide-react';
-import { fetchConsultas, deleteConsulta, totalDe, extrasDe, extrasMonto, VISITA_LABELS } from '../lib/consultas';
+import { fetchConsultas, deleteConsulta, totalDe, extrasDe, extrasMonto, VISITA_LABELS, SEXO_LABELS } from '../lib/consultas';
 import { toISODate, addDays, longDate, resumenTipos } from '../lib/payroll';
 import ConsultaForm, { TipoLabel, money } from './ConsultaForm';
 
@@ -107,7 +107,8 @@ export default function CaptureView({ doctors, honorarios, onNotify }) {
                       <td className="shrink num st-a st-late" data-label="Hora">{c.hora?.slice(0, 5)}</td>
                       <td className="st-main">
                         <span className="cell-main">{c.paciente}</span>
-                        {c.visita && <span className="cell-sub">{VISITA_LABELS[c.visita]}</span>}
+                        {(c.visita || c.sexo) && <span className="cell-sub">{[SEXO_LABELS[c.sexo], VISITA_LABELS[c.visita]].filter(Boolean).join(', ')}</span>}
+                        {c.diagnostico && <span className="cell-sub">{c.diagnostico}</span>}
                       </td>
                       <td>{c.doctor_name}</td>
                       <td className="st-b st-late" data-label="Tipo de pago">

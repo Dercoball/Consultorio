@@ -63,6 +63,9 @@ export const TIPO_NOTAS = {
 
 export const VISITA_LABELS = { primera_vez: 'Primera vez', subsecuente: 'Subsecuente' };
 
+/** Sexo del paciente: M (masculino) o F (femenino). */
+export const SEXO_LABELS = { M: 'Masculino', F: 'Femenino' };
+
 export const isConsulta = (tipo) => tipo === 'general' || tipo === 'nocturna';
 
 export const MAX_PUNTOS_SUTURA = 25;
@@ -102,6 +105,35 @@ export const TURNOS = [
   { clave: 'turno_hosp_24h', nombre: 'Médico de hospitalización, 24 h', turno: 'MEDICO DE HOSPITALIZACION', guardia: '24 HRS', monto: 1500, dias: [1, 3, 5, 6] },
   { clave: 'turno_apoyo', nombre: 'Médico de apoyo', turno: 'MEDICO DE APOYO', guardia: 'APOYO', monto: 300, dias: null },
 ];
+/** Rol del médico en el turno y guardias que puede cubrir (rol + guardia definen el concepto y su precio). */
+export const ROLES_TURNO = [
+  { clave: 'guardia', nombre: 'Médico de guardia' },
+  { clave: 'apoyo', nombre: 'Médico de apoyo' },
+  { clave: 'hospitalizacion', nombre: 'Médico de hospitalización' },
+];
+export const GUARDIAS = [
+  { clave: 'MATUTINO', nombre: 'Matutino (09:00 a 21:00)' },
+  { clave: 'NOCTURNO', nombre: 'Nocturno (21:00 a 09:00)' },
+  { clave: '24 HRS', nombre: '24 h' },
+];
+const TURNO_POR_ROL = {
+  guardia: { MATUTINO: 'turno_matutino', NOCTURNO: 'turno_nocturno', '24 HRS': 'turno_24h' },
+  apoyo: { MATUTINO: 'turno_apoyo', NOCTURNO: 'turno_apoyo', '24 HRS': 'turno_apoyo' },
+  hospitalizacion: { '24 HRS': 'turno_hosp_24h' },
+};
+export const guardiasDeRol = (rol) => GUARDIAS.filter(g => TURNO_POR_ROL[rol]?.[g.clave]);
+export const turnoDeRol = (rol, guardia) => TURNO_POR_ROL[rol]?.[guardia] || null;
+export const rolDeTurno = (tipo) => (tipo === 'turno_apoyo' ? 'apoyo' : tipo === 'turno_hosp_24h' ? 'hospitalizacion' : 'guardia');
+/** Guardia de un turno guardado: la del concepto o, en médico de apoyo, la elegida. */
+export const guardiaDeTurno = (t) => (t.tipo === 'turno_apoyo' ? (t.guardia || '') : turnoInfo(t.tipo).guardia);
+/** "Médico de guardia, nocturno" / "Médico de apoyo, 24 h". */
+export const turnoDescripcion = (t) => {
+  const rol = ROLES_TURNO.find(r => r.clave === rolDeTurno(t.tipo))?.nombre || turnoInfo(t.tipo).nombre;
+  const g = guardiaDeTurno(t);
+  if (!g) return rol;
+  return `${rol}, ${g === '24 HRS' ? '24 h' : g.toLowerCase()}`;
+};
+
 export const DIAS_24H_LABEL = 'lunes, miércoles, viernes y sábado';
 export const turnoInfo = (clave) => TURNOS.find(t => t.clave === clave) || { clave, nombre: clave, turno: clave, guardia: '' };
 export const turnoEnDiaTabulador = (clave, isoDate) => {
@@ -212,14 +244,35 @@ export const extrasDe = (c) => {
   return parts.join(', ');
 };
 
+const TIPOS_HOSPITALIZADO = ['hospitalizacion', 'ingreso_programado', 'cirugia_programada'];
+
+/**
+ * Observaciones de la hoja diaria, armadas solas a partir del registro:
+ * procedimientos realizados (incluida la sutura) y hospitalización.
+ */
+export const observacionesDe = (c) => {
+  const parts = [];
+  const procs = procedimientosGuardados(c).map(p => p.nombre);
+  const puntos = Number(c.puntos_sutura) || 0;
+  if (puntos > 0) procs.unshift(`Sutura (${puntos} ${puntos === 1 ? 'punto' : 'puntos'})`);
+  if (procs.length) parts.push(`Procedimiento: ${procs.join(', ')}`);
+  else if (c.procedimiento) parts.push('Se realizó procedimiento');
+  const dias = Number(c.dias_hospitalizacion) || 0;
+  if (dias > 0) parts.push(`Hospitalizado ${dias} ${dias === 1 ? 'día' : 'días'}`);
+  else if (TIPOS_HOSPITALIZADO.includes(c.tipo)) parts.push('Hospitalizado');
+  return parts.join('. ');
+};
+
 /** Arma los campos a guardar de una consulta a partir del formulario. */
-export const construirConsulta = ({ folio, fecha, hora, paciente, doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp }) => {
+export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, diagnostico = '', doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp }) => {
   const p = calcularPago({ tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp });
   return {
     folio: String(folio).trim(),
     fecha,
     hora,
     paciente: String(paciente).trim(),
+    sexo: sexo === 'M' || sexo === 'F' ? sexo : null,
+    diagnostico: String(diagnostico || '').trim(),
     doctor_name,
     visita,
     tipo,

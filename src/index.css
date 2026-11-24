@@ -1636,3 +1636,105 @@ kbd {
 .adjust-note { display: block; font-size: var(--fs-xs); color: var(--ocre); font-weight: 600; text-align: right; }
 .doctor-total { flex-wrap: wrap; justify-content: flex-end; }
 .total-edit .form-hint strong { font-size: inherit; color: var(--ink); }
+
+/* ================================================================
+   Sexo y diagnóstico en la captura
+   Renglón 2: sexo (1 col), diagnóstico (3 col)
+   ================================================================ */
+.capture-sexo { border: 0; padding: 0; margin: 0; min-width: 0; }
+.capture-sexo > legend { float: left; width: 100%; margin-bottom: 4px; }
+.sexo-row { clear: both; display: flex; gap: 6px; min-height: 40px; align-items: center; }
+.sexo-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 40px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--sheet);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  user-select: none;
+}
+.sexo-option input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sexo-check {
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--ink-2);
+  border-radius: 2px;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.sexo-option.checked { border-color: var(--pen); background: var(--select-wash); font-weight: 600; }
+.sexo-option.checked .sexo-check { border-color: var(--pen); background: var(--pen); }
+.sexo-option.checked .sexo-check::after { content: ''; width: 8px; height: 8px; background: var(--sheet); clip-path: polygon(14% 44%, 0 59%, 40% 100%, 100% 22%, 86% 8%, 40% 70%); }
+.sexo-option:has(input:focus-visible) { outline: 2px solid var(--pen); outline-offset: 2px; }
+.capture-grid .capture-diagnostico { grid-column: span 3; }
+@media (max-width: 1180px) {
+  .capture-grid .capture-diagnostico { grid-column: span 1; }
+}
+@media (max-width: 600px) {
+  .capture-grid .capture-diagnostico { grid-column: 1 / -1; }
+}
+
+/* ================================================================
+   Hoja diaria
+   ================================================================ */
+.hoja-fecha { width: 150px; margin-left: 6px; }
+.hoja-obs { min-width: 220px; }
+.sexo-cuadro { display: inline-flex; gap: 6px; }
+.sexo-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+.sexo-mark {
+  width: 15px;
+  height: 15px;
+  border: 1px solid var(--line-strong);
+  display: inline-grid;
+  place-items: center;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--pen);
+  font-weight: 700;
+}
+.sexo-box.on { color: var(--ink); font-weight: 600; }
+.sexo-box.on .sexo-mark { border-color: var(--pen); }
+.print-only { display: none; }
+
+/* Turnos: rol del médico y guardias en la tarjeta */
+.turno-grid { grid-template-columns: 170px minmax(200px, 1fr) auto minmax(180px, 220px) 150px auto; }
+.turno-rol { border: 0; padding: 0; margin: 0; min-width: 0; }
+.turno-rol > legend { float: left; width: 100%; margin-bottom: 4px; }
+.turno-rol > .radio-row { clear: both; min-height: 40px; gap: 4px 16px; }
+@media (max-width: 1180px) {
+  .turno-grid { grid-template-columns: 1fr 1fr; }
+  .turno-rol { grid-column: 1 / -1; }
+}
+@media (max-width: 600px) {
+  .turno-grid { grid-template-columns: 1fr; }
+}
+.guardia-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 6px; }
+.guardia-chip {
+  padding: 1px 8px;
+  border-radius: 3px;
+  background: var(--select-wash);
+  color: var(--pen);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+.guardia-chip.is-apoyo { background: transparent; border: 1px solid var(--line-strong); color: var(--ink); }
+
+@media print {
+  .topbar, .no-print, .toast-container, .page-summary { display: none !important; }
+  .print-only { display: inline; }
+  .workspace { padding: 0; }
+  .panel { box-shadow: none; border: 0; }
+  .hoja-table th, .hoja-table td { border: 1px solid #999; padding: 4px 6px; }
+}

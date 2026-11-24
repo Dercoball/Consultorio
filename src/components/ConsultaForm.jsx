@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X } from 'lucide-react';
 import {
   createConsulta, updateConsulta, detectTipo, isConsulta, calcularPago, construirConsulta,
-  procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS,
+  procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
@@ -78,7 +78,7 @@ const validAmount = (v) => v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 
 const initialState = (c, today) => {
   if (!c) {
     return {
-      folio: '', fecha: today, paciente: '', doctorText: '', visita: 'primera_vez',
+      folio: '', fecha: today, paciente: '', sexo: null, diagnostico: '', doctorText: '', visita: 'primera_vez',
       tipoPago: null, montoManual: null, programacion: false, sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1,
     };
@@ -89,6 +89,8 @@ const initialState = (c, today) => {
     folio: c.folio || '',
     fecha: c.fecha || today,
     paciente: c.paciente || '',
+    sexo: c.sexo || null,
+    diagnostico: c.diagnostico || '',
     doctorText: c.doctor_name || '',
     visita: c.visita || 'primera_vez',
     tipoPago: isConsulta(c.tipo) ? null : c.tipo,
@@ -114,6 +116,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
   const [folio, setFolio] = useState(init.folio);
   const [fecha, setFecha] = useState(init.fecha);
   const [paciente, setPaciente] = useState(init.paciente);
+  const [sexo, setSexo] = useState(init.sexo);
+  const [diagnostico, setDiagnostico] = useState(init.diagnostico);
   const [doctorText, setDoctorText] = useState(init.doctorText);
   const [visita, setVisita] = useState(init.visita);
   const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
@@ -135,6 +139,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
   const fechaRef = useRef(null);
   const pacienteRef = useRef(null);
   const medicoRef = useRef(null);
+  const sexoRef = useRef(null);
+  const diagnosticoRef = useRef(null);
   const tipoRef = useRef(null);
   const montoRef = useRef(null);
   const puntosRef = useRef(null);
@@ -180,6 +186,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
   const resetForm = () => {
     setFolio('');
     setPaciente('');
+    setSexo(null);
+    setDiagnostico('');
+    setSexo(null);
+    setDiagnostico('');
     setVisita('primera_vez');
     setTipoPago(null);
     setMontoManual(null);
@@ -230,6 +240,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
       fecha,
       hora: horaRegistro,
       paciente,
+      sexo,
+      diagnostico,
       doctor_name: doctor.full_name,
       visita,
       ...params,
@@ -294,22 +306,37 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  // Enter avanza entre folio, fecha y paciente; en cualquier otro campo guarda
-  const order = [folioRef, fechaRef, pacienteRef, medicoRef];
+  const focusSexo = () => {
+    const radios = sexoRef.current?.querySelectorAll('input');
+    if (!radios?.length) return;
+    ([...radios].find(r => r.checked) || radios[0]).focus();
+  };
+
+  // Enter avanza por folio, fecha, paciente, médico, sexo y diagnóstico; en diagnóstico y los demás campos guarda
+  const order = [folioRef, fechaRef, pacienteRef, medicoRef, sexoRef, diagnosticoRef];
   const handleFormKeyDown = (e) => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
     if (e.target === procRef.current) { addProcedimiento(); return; } // Enter en el selector agrega el procedimiento
     if (e.target === folioRef.current && !folio.trim() && folioSugerido) setFolio(folioSugerido);
-    const i = order.findIndex(r => r.current === e.target);
-    if (i >= 0 && i < 3) {
-      const next = order[i + 1].current;
+    if (e.target === medicoRef.current && doctor) setDoctorText(doctor.full_name);
+    const i = order.findIndex(r => r.current === e.target || r.current?.contains(e.target));
+    if (i >= 0 && i < order.length - 1) {
+      const nextRef = order[i + 1];
+      if (nextRef === sexoRef) { focusSexo(); return; }
+      const next = nextRef.current;
       next.focus();
       if (next.select && next.type !== 'date') next.select();
       return;
     }
-    if (e.target === medicoRef.current && doctor) setDoctorText(doctor.full_name);
     save();
+  };
+
+  // En los cuadritos de sexo: M = masculino, F = femenino
+  const handleSexoKeyDown = (e) => {
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === 'm' || k === 'f') { e.preventDefault(); setSexo(k.toUpperCase()); }
   };
 
   // Fecha: H = hoy, - = día anterior, + = día siguiente
@@ -371,6 +398,26 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
           <datalist id="cap-medicos">
             {activeDoctors.map(d => <option key={d.id} value={d.full_name}>{d.specialty}</option>)}
           </datalist>
+        </div>
+
+        <fieldset className="capture-sexo" ref={sexoRef} onKeyDown={handleSexoKeyDown}>
+          <legend className="form-label">Sexo</legend>
+          <div className="sexo-row">
+            {Object.entries(SEXO_LABELS).map(([v, label]) => (
+              <label key={v} className={`sexo-option ${sexo === v ? 'checked' : ''}`} title={`${label} (tecla ${v})`}>
+                <input type="radio" name={`cap-sexo-${editing?.id || 'nueva'}`} value={v} checked={sexo === v}
+                  onChange={() => setSexo(v)} aria-label={label} />
+                <span className="sexo-check" aria-hidden="true" />
+                {label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="form-group capture-diagnostico">
+          <label className="form-label" htmlFor="cap-diagnostico">Diagnóstico</label>
+          <input id="cap-diagnostico" ref={diagnosticoRef} className="form-input" value={diagnostico}
+            onChange={(e) => setDiagnostico(e.target.value)} autoComplete="off" />
         </div>
 
         <fieldset className="capture-visita">
@@ -512,7 +559,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, onSa
           </p>
         )}
         <ul className="shortcuts" aria-label="Atajos de teclado">
-          <li><kbd>Enter</kbd> siguiente campo, guarda desde Médico</li>
+          <li><kbd>Enter</kbd> siguiente campo, guarda desde Diagnóstico</li>
+          <li>En sexo: <kbd>M</kbd> masculino, <kbd>F</kbd> femenino</li>
           <li><kbd>{MOD}</kbd>+<kbd>Enter</kbd> guardar</li>
           <li><kbd>Esc</kbd> {isEdit ? 'cancelar' : 'limpiar'}</li>
           <li><kbd>F2</kbd> folio</li>
