@@ -125,6 +125,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
   const [tipoPago, setTipoPago] = useState(init.tipoPago);
   const [montoManual, setMontoManual] = useState(init.montoManual);
+  const [totalDraft, setTotalDraft] = useState(null); // texto del total mientras se escribe
   const [programacion, setProgramacion] = useState(init.programacion);
   const [sutura, setSutura] = useState(init.sutura);
   const [puntos, setPuntos] = useState(init.puntos);
@@ -174,6 +175,14 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const pago = calcularPago(params);
   const monto = montoManual ?? String(pago.baseSugerida);
   const montoEditado = montoManual !== null && Number(montoManual) !== pago.baseSugerida;
+  const montoExtras = pago.total - pago.base;
+  const totalBajo = totalDraft !== null && totalDraft !== '' && Number(totalDraft) < montoExtras;
+  // Editar el total ajusta el pago por el tipo (total − extras); los extras no cambian
+  const changeTotal = (value) => {
+    setTotalDraft(value);
+    if (value === '' || Number.isNaN(Number(value))) return;
+    setMontoManual(String(Math.round((Number(value) - montoExtras) * 100) / 100));
+  };
 
   const activeDoctors = doctors.filter(d => d.is_active !== false);
   const doctor = resolveDoctor(doctorText, activeDoctors)
@@ -201,11 +210,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setPaciente('');
     setSexo(null);
     setDiagnostico('');
-    setSexo(null);
-    setDiagnostico('');
     setVisita('primera_vez');
     setTipoPago(null);
     setMontoManual(null);
+    setTotalDraft(null);
     setProgramacion(false);
     setSutura(false);
     setPuntos(1);
@@ -241,7 +249,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
     if (!validAmount(monto)) {
-      setError('Escribe un monto válido para el tipo de pago, mayor o igual a 0.');
+      setError(Number(monto) < 0
+        ? `El total al médico no puede ser menor que los extras (${money(montoExtras)}).`
+        : 'Escribe un monto válido para el tipo de pago, mayor o igual a 0.');
       montoRef.current?.focus();
       return;
     }
@@ -558,8 +568,18 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         </fieldset>
 
         <div className="capture-total" aria-live="polite">
-          <span className="form-label">Total al médico</span>
-          <strong className="num">{money(pago.total)}</strong>
+          <label className="form-label" htmlFor="cap-total">Total al médico</label>
+          <span className="total-input-wrap">
+            <span className="total-currency" aria-hidden="true">$</span>
+            <input id="cap-total" type="number" min="0" step="0.01" inputMode="decimal"
+              className={`form-input num total-input ${montoEditado ? 'is-edited' : ''} ${totalBajo ? 'is-invalid' : ''}`}
+              value={totalDraft ?? String(pago.total)}
+              onChange={(e) => changeTotal(e.target.value)}
+              onFocus={(e) => e.target.select()}
+              onBlur={() => setTotalDraft(null)}
+              title="Al cambiar el total se ajusta el pago por el tipo; los extras no cambian" />
+          </span>
+          {totalBajo && <span className="form-hint rule-note">No puede ser menor que los extras, {money(montoExtras)}.</span>}
           {desglose.length > 0 && (
             <span className="muted capture-breakdown num">
               {money(pago.base)} {TIPO_LABELS[tipo].toLowerCase()} + {desglose.join(' + ')}

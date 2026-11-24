@@ -1783,3 +1783,8 @@ kbd {
 .sin-folio-btn { margin-left: auto; font-size: var(--fs-xs); }
 .sin-folio-btn.on { color: var(--ocre); }
 .form-input.is-sin-folio { color: var(--ink-2); font-weight: 600; letter-spacing: 0.02em; background: var(--sheet-2); }
+
+/* Total al médico editable */
+.total-input-wrap { position: relative; display: inline-flex; align-items: center; max-width: 220px; }
+.total-currency { position: absolute; left: 10px; font-size: 20px; font-weight: 700; color: var(--ink-2); pointer-events: none; }
+.capture-grid .form-input.total-input { height: 44px; padding-left: 26px; font-size: 22px; font-weight: 700; width: 100%; }
