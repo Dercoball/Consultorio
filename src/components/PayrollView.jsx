@@ -25,7 +25,7 @@ const SUBTOTAL_LABELS = {
 /* ---------------------------------------------------------------
    Formulario de turno (nuevo o edición)
    --------------------------------------------------------------- */
-function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultDoctor = '', onSaved, onCancel, onNotify }) {
+function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultDoctor = '', medicoFijo = false, onSaved, onCancel, onNotify }) {
   const today = toISODate(new Date());
   const [fecha, setFecha] = useState(editing?.fecha || defaultFecha || today);
   const [doctorText, setDoctorText] = useState(editing?.doctor_name || defaultDoctor);
@@ -48,7 +48,7 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
   const [saving, setSaving] = useState(false);
 
   const activeDoctors = doctors.filter(d => d.is_active !== false);
-  const doctor = resolveDoctor(doctorText, activeDoctors)
+  const doctor = (medicoFijo && doctorText ? { full_name: doctorText } : null) || resolveDoctor(doctorText, activeDoctors)
     || (editing && doctorText === editing.doctor_name ? { full_name: editing.doctor_name } : null);
   const sugerido = Number(honorarios?.[tipo]) || 0;
   const monto = montoManual ?? String(sugerido);
@@ -80,11 +80,15 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="tur-medico">Médico</label>
-          <Combobox id="tur-medico" className={doctorText.trim() && !doctor ? 'is-invalid' : ''}
-            value={doctorText} onChange={setDoctorText}
-            options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
-            onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
-            placeholder="Escribe parte del nombre" autoFocus={!editing} />
+          {medicoFijo ? (
+            <input id="tur-medico" className="form-input" value={doctorText} readOnly disabled />
+          ) : (
+            <Combobox id="tur-medico" className={doctorText.trim() && !doctor ? 'is-invalid' : ''}
+              value={doctorText} onChange={setDoctorText}
+              options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
+              onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
+              placeholder="Escribe parte del nombre" autoFocus={!editing} />
+          )}
         </div>
         <fieldset className="turno-rol">
           <legend className="form-label">Médico</legend>
@@ -106,11 +110,12 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
         <div className="form-group">
           <label className="form-label" htmlFor="tur-monto">
             Honorario (MXN)
-            {montoManual !== null && Number(montoManual) !== sugerido && (
+            {!medicoFijo && montoManual !== null && Number(montoManual) !== sugerido && (
               <button type="button" className="link-btn" onClick={() => setMontoManual(null)}>usar {money(sugerido)}</button>
             )}
           </label>
-          <input id="tur-monto" type="number" min="0" step="0.01" className="form-input num" value={monto} onChange={(e) => setMontoManual(e.target.value)} onFocus={(e) => e.target.select()} />
+          <input id="tur-monto" type="number" min="0" step="0.01" className="form-input num" value={monto} onChange={(e) => setMontoManual(e.target.value)} onFocus={(e) => e.target.select()}
+            readOnly={medicoFijo} disabled={medicoFijo} title={medicoFijo ? 'Según el tabulador; administración puede ajustarlo' : undefined} />
         </div>
         <div className="turno-submit">
           {onCancel && <button type="button" className="btn" onClick={onCancel}>Cancelar</button>}
@@ -230,7 +235,7 @@ const PRESET_SECCION = {
 /* ---------------------------------------------------------------
    Vista previa de la nómina de un médico (mismo formato que el Excel)
    --------------------------------------------------------------- */
-function NominaSheet({ doctor, monday, readOnly = false, onEditConsulta, onDeleteConsulta, onEditTurno, onDeleteTurno, onAdd, onSaveTotal, onRemoveAjuste }) {
+function NominaSheet({ doctor, monday, readOnly = false, turnosEditables = false, onEditConsulta, onDeleteConsulta, onEditTurno, onDeleteTurno, onAdd, onSaveTotal, onRemoveAjuste }) {
   return (
     <div className="sheet">
       <div className="sheet-head">
@@ -249,11 +254,12 @@ function NominaSheet({ doctor, monday, readOnly = false, onEditConsulta, onDelet
       {SECCIONES.map(sec => {
         const lineas = doctor.secciones[sec.clave] || [];
         const esTurno = sec.clave === 'turnos';
+        const editable = !readOnly || (esTurno && turnosEditables);
         return (
           <section key={sec.clave} className="sheet-section">
             <div className="sheet-section-head">
               <h4 className="sheet-section-title">{sec.titulo}</h4>
-              {!readOnly && (
+              {editable && (
                 <button type="button" className="btn btn-sm sheet-add" onClick={() => onAdd(sec.clave)}>
                   <Plus size={14} />
                   {AGREGAR_LABELS[sec.clave]}
@@ -269,12 +275,12 @@ function NominaSheet({ doctor, monday, readOnly = false, onEditConsulta, onDelet
                     {esTurno ? <th>Guardia</th> : <th>Nombre</th>}
                     {!esTurno && <th>{sec.clave === 'cirugias' ? 'Cirugía' : 'Servicio'}</th>}
                     <th className="right">Honorarios</th>
-                    {!readOnly && <th><span className="sr-only">Acciones</span></th>}
+                    {editable && <th><span className="sr-only">Acciones</span></th>}
                   </tr>
                 </thead>
                 <tbody>
                   {lineas.length === 0 ? (
-                    <tr><td colSpan={(esTurno ? 5 : 6) - (readOnly ? 1 : 0)} className="muted sheet-empty">Sin registros</td></tr>
+                    <tr><td colSpan={(esTurno ? 5 : 6) - (editable ? 0 : 1)} className="muted sheet-empty">Sin registros</td></tr>
                   ) : lineas.map((l, i) => (
                     <tr key={`${l.ref.id}-${i}`} className="row">
                       <td className="shrink num sh-fecha">{ddmmyy(l.fecha)}</td>
@@ -294,7 +300,7 @@ function NominaSheet({ doctor, monday, readOnly = false, onEditConsulta, onDelet
                         </>
                       )}
                       <td className={`right cell-money sh-monto ${l.monto ? '' : 'fee-missing'}`}>{money(l.monto)}</td>
-                      {!readOnly && <td className="shrink right sh-acc">
+                      {editable && <td className="shrink right sh-acc">
                         <div className="cell-actions">
                           {esTurno ? (
                             <>
@@ -316,7 +322,7 @@ function NominaSheet({ doctor, monday, readOnly = false, onEditConsulta, onDelet
                   <tr>
                     <td colSpan={esTurno ? 3 : 4} className="total-label">Subtotal</td>
                     <td className="total-value">{money(doctor.subtotales[sec.clave])}</td>
-                    {!readOnly && <td />}
+                    {editable && <td />}
                   </tr>
                 </tfoot>
               </table>
@@ -386,6 +392,8 @@ export default function PayrollView({
   const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors, ajustes, roles);
   const missingTotal = payroll.doctors.reduce((s, d) => s + d.missingFees, 0);
   const previewDoctor = payroll.doctors.find(d => d.name === previewName) || null;
+  // A quién se agrega un registro: el médico de la vista previa o, con sesión de médico, él mismo
+  const addName = previewDoctor?.name || (medico && adding === 'turnos' ? medico : null);
   const editConsulta = consultas.find(c => c.id === editConsultaId) || null;
   const editTurno = turnos.find(t => t.id === editTurnoId) || null;
 
@@ -574,7 +582,7 @@ export default function PayrollView({
               <div className="empty">
                 <strong>Sin registros en esta semana</strong>
                 {medico
-                  ? 'Aquí aparecen los folios y turnos que recepción te asigne.'
+                  ? <>Aquí aparecen tus folios y turnos de la semana.<button type="button" className="btn btn-sm" onClick={() => setAdding('turnos')}><Plus size={14} />Agregar turno trabajado</button></>
                   : 'Aquí aparecen las consultas capturadas y los turnos registrados.'}
               </div>
             </section>
@@ -807,7 +815,7 @@ export default function PayrollView({
             <div className="modal-header">
               <div>
                 <h2 className="modal-title" id="preview-title">Nómina de {previewDoctor.name}</h2>
-                <p className="modal-sub">Semana del {weekLabel(monday)}.{medico ? ' Si algo no coincide, avisa a administración.' : ' Corrige lo necesario antes de descargar.'}</p>
+                <p className="modal-sub">Semana del {weekLabel(monday)}.{medico ? ' Agrega aquí tus turnos trabajados; si algo más no coincide, avisa a administración.' : ' Corrige lo necesario antes de descargar.'}</p>
               </div>
               <button className="btn-icon" onClick={() => setPreviewName(null)} aria-label="Cerrar"><X size={18} /></button>
             </div>
@@ -816,6 +824,7 @@ export default function PayrollView({
                 doctor={previewDoctor}
                 monday={monday}
                 readOnly={Boolean(medico)}
+                turnosEditables
                 onEditConsulta={setEditConsultaId}
                 onDeleteConsulta={handleDeleteConsulta}
                 onAdd={setAdding}
@@ -837,27 +846,28 @@ export default function PayrollView({
       )}
 
       {/* Agregar un registro a un apartado desde la vista previa */}
-      {previewDoctor && adding && !medico && (
+      {addName && adding && (!medico || adding === 'turnos') && (
         <div className="modal-overlay modal-top" onClick={() => setAdding(null)}>
-          <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`${AGREGAR_LABELS[adding]} a ${previewDoctor.name}`} onClick={(e) => e.stopPropagation()}>
+          <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`${AGREGAR_LABELS[adding]} a ${addName}`} onClick={(e) => e.stopPropagation()}>
             {adding === 'turnos' ? (
               <TurnoForm
-                key={`nuevo-turno-${previewDoctor.name}`}
+                key={`nuevo-turno-${addName}`}
                 doctors={doctors}
                 honorarios={honorarios}
                 defaultFecha={fechaParaAgregar()}
-                defaultDoctor={previewDoctor.name}
+                defaultDoctor={addName}
+                medicoFijo={Boolean(medico)}
                 onSaved={() => { setAdding(null); loadWeek(); }}
                 onCancel={() => setAdding(null)}
                 onNotify={onNotify}
               />
             ) : (
               <ConsultaForm
-                key={`nuevo-${adding}-${previewDoctor.name}`}
+                key={`nuevo-${adding}-${addName}`}
                 doctors={doctors}
                 honorarios={honorarios}
-                preset={{ ...PRESET_SECCION[adding], doctorText: previewDoctor.name, fecha: fechaParaAgregar() }}
-                banner={`${AGREGAR_LABELS[adding]} a la nómina de ${previewDoctor.name}`}
+                preset={{ ...PRESET_SECCION[adding], doctorText: addName, fecha: fechaParaAgregar() }}
+                banner={`${AGREGAR_LABELS[adding]} a la nómina de ${addName}`}
                 onSaved={() => { setAdding(null); loadWeek(); }}
                 onCancel={() => setAdding(null)}
                 onNotify={onNotify}
@@ -885,7 +895,7 @@ export default function PayrollView({
       )}
 
       {/* Edición de un turno */}
-      {editTurno && !medico && (
+      {editTurno && (
         <div className="modal-overlay modal-top" onClick={() => setEditTurnoId(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label="Editar turno" onClick={(e) => e.stopPropagation()}>
             <TurnoForm
@@ -893,6 +903,7 @@ export default function PayrollView({
               doctors={doctors}
               honorarios={honorarios}
               editing={editTurno}
+              medicoFijo={Boolean(medico)}
               onSaved={() => { setEditTurnoId(null); loadWeek(); }}
               onCancel={() => setEditTurnoId(null)}
               onNotify={onNotify}

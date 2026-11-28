@@ -5,7 +5,7 @@
 -- Cada cuenta de Supabase Auth tiene un perfil con su rol:
 --   admin      todo: captura, nómina, hoja diaria, turnos, honorarios
 --   recepcion  solo captura (consultas de cualquier médico)
---   medico     captura sus propias consultas; LEE su nómina y hoja diaria
+--   medico     captura sus propias consultas y turnos; LEE su nómina y hoja diaria
 --
 -- El filtro por médico lo hace la base (RLS), no solo la pantalla:
 -- un médico no puede leer los folios de otro aunque use la API.
@@ -99,6 +99,11 @@ BEGIN
                 USING ((SELECT public.mi_rol()) = ''medico'' AND doctor_name = (SELECT public.mi_medico()))', t);
     END LOOP;
 END $$;
+
+-- El médico registra, corrige y borra sus propios turnos trabajados
+CREATE POLICY "Médico registra sus turnos" ON public.turnos FOR ALL TO authenticated
+    USING ((SELECT public.mi_rol()) = 'medico' AND doctor_name = (SELECT public.mi_medico()))
+    WITH CHECK ((SELECT public.mi_rol()) = 'medico' AND doctor_name = (SELECT public.mi_medico()));
 
 -- Tablas del esquema original (tarifario, pacientes, admisiones): solo administración
 DO $$
