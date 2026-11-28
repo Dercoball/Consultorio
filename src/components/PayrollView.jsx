@@ -3,7 +3,7 @@ import Combobox from './Combobox';
 import { ChevronLeft, ChevronRight, Download, AlertTriangle, Plus, Eye, Pencil, Trash2, X, AlertCircle } from 'lucide-react';
 import {
   mondayOf, addDays, toISODate, weekRange, weekLabel, shortDate, ddmmyy,
-  buildWeeklyPayroll, downloadDoctorExcel, SECCIONES,
+  buildWeeklyPayroll, SECCIONES,
 } from '../lib/payroll';
 import {
   fetchConsultas, deleteConsulta, fetchTurnos, createTurno, updateTurno, deleteTurno,
@@ -13,6 +13,7 @@ import {
   TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
 } from '../lib/consultas';
 import ConsultaForm, { money, resolveDoctor } from './ConsultaForm';
+import { downloadDoctorExcel } from '../lib/nominaExcel';
 
 const SUBTOTAL_LABELS = {
   consultas: 'Consultas',
@@ -338,7 +339,6 @@ function NominaSheet({ doctor, monday, readOnly = false, turnosEditables = false
 export default function PayrollView({
   doctors,
   honorarios,
-  activeUser,
   medico = null, // nombre del médico con sesión: solo ve su nómina, sin editar
   onCreateDoctor,
   onUpdateDoctor,
@@ -408,7 +408,7 @@ export default function PayrollView({
   const handleDownload = async (doctor) => {
     setDownloading(doctor.name);
     try {
-      await downloadDoctorExcel(doctor, monday, activeUser?.name);
+      await downloadDoctorExcel(doctor, monday);
     } catch (err) {
       console.error(err);
       onNotify?.('No se pudo generar el Excel. Intenta de nuevo.', 'error');
@@ -420,7 +420,7 @@ export default function PayrollView({
     setDownloading('__all__');
     try {
       for (const doc of payroll.doctors) {
-        await downloadDoctorExcel(doc, monday, activeUser?.name);
+        await downloadDoctorExcel(doc, monday);
         // pausa breve para que el navegador acepte varias descargas seguidas
         await new Promise(r => setTimeout(r, 400));
       }
