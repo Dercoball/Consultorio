@@ -7,7 +7,7 @@
 // ================================================================
 import {
   TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
-  turnoInfo, turnoEnDiaTabulador, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio,
+  turnoInfo, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio,
 } from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -120,7 +120,6 @@ export const lineaDeTurno = (t) => {
     guardia: guardiaDeTurno(t) || info.guardia,
     nombre: info.nombre,
     monto: Number(t.monto) || 0,
-    fueraDeDia: !turnoEnDiaTabulador(t.tipo, t.fecha),
     ref: { tipo: 'turno', id: t.id },
   };
 };
@@ -212,7 +211,6 @@ export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [
       total: totalCalculado + ajuste,
       resumen: resumenTipos(doc.consultas, doc.turnos),
       missingFees: doc.consultas.filter(c => !totalDe(c)).length + doc.turnos.filter(t => !Number(t.monto)).length,
-      turnosFueraDeDia: secciones.turnos.filter(l => l.fueraDeDia).length,
       guardias: resumenGuardias(doc.turnos),
       pendientes: doc.consultas.filter(esPendiente).length,
       ...rolDelMedico(doc, roles.find(r => r.semana === monday && r.doctor_name === doc.name)),

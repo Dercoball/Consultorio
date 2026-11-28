@@ -8,7 +8,7 @@ import {
 import {
   fetchConsultas, deleteConsulta, fetchTurnos, createTurno, updateTurno, deleteTurno,
   fetchAjustes, saveAjuste, deleteAjuste, fetchRoles, saveRol,
-  TURNOS, turnoEnDiaTabulador, DIAS_24H_LABEL,
+  TURNOS,
   ROLES_TURNO, guardiasDeRol, turnoDeRol, rolDeTurno, guardiaDeTurno, turnoDescripcion,
   TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
 } from '../lib/consultas';
@@ -52,7 +52,6 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
     || (editing && doctorText === editing.doctor_name ? { full_name: editing.doctor_name } : null);
   const sugerido = Number(honorarios?.[tipo]) || 0;
   const monto = montoManual ?? String(sugerido);
-  const fueraDeDia = !turnoEnDiaTabulador(tipo, fecha);
 
   const save = async (e) => {
     e?.preventDefault();
@@ -125,9 +124,7 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
       <div className="capture-foot">
         {error
           ? <p className="form-error" role="alert"><AlertCircle size={14} /> {error}</p>
-          : fueraDeDia
-            ? <p className="form-hint rule-note">El tabulador contempla este turno solo los {DIAS_24H_LABEL}. Se puede guardar, pero revísalo.</p>
-            : <p className="form-hint">El turno se suma a la sección Turnos de la nómina del médico.</p>}
+          : <p className="form-hint">El turno se suma a la sección Turnos de la nómina del médico.</p>}
       </div>
     </form>
   );
@@ -289,7 +286,6 @@ function NominaSheet({ doctor, monday, readOnly = false, turnosEditables = false
                           <td className="sh-nombre">{l.turno}</td>
                           <td className="sh-servicio">
                             {l.guardia}
-                            {l.fueraDeDia && <span className="cell-sub rule-note">Fuera de los días del tabulador</span>}
                           </td>
                         </>
                       ) : (
@@ -625,9 +621,6 @@ export default function PayrollView({
                           {doc.pendientes} {doc.pendientes === 1 ? 'registro pendiente' : 'registros pendientes'}: el paciente no se ha ido y el tipo de pago puede cambiar.
                         </p>
                       )}
-                      {doc.turnosFueraDeDia > 0 && (
-                        <p className="rule-note form-hint">{doc.turnosFueraDeDia} {doc.turnosFueraDeDia === 1 ? 'turno' : 'turnos'} de 24 h fuera de los días del tabulador.</p>
-                      )}
                     </div>
                     <span className="doctor-total">
                       <span className="muted">Total</span>
@@ -697,7 +690,6 @@ export default function PayrollView({
                       <td className="st-main cell-main">{t.doctor_name}</td>
                       <td>
                         {turnoDescripcion(t)}
-                        {!turnoEnDiaTabulador(t.tipo, t.fecha) && <span className="cell-sub rule-note">Fuera de los días del tabulador</span>}
                       </td>
                       <td className="right cell-money strong st-aside">{money(t.monto)}</td>
                       <td className="shrink right st-end st-late">
@@ -796,7 +788,7 @@ export default function PayrollView({
               <div>
                 <h4 className="fees-title">Turnos</h4>
                 <div className="fees-grid">
-                  {TURNOS.map(t => feeInput(t.clave, t.dias ? 'L, Mi, V y S' : (t.clave === 'turno_apoyo' ? 'no viene en el tabulador' : '')))}
+                  {TURNOS.map(t => feeInput(t.clave, t.clave === 'turno_apoyo' ? 'no viene en el tabulador' : ''))}
                 </div>
               </div>
             </div>

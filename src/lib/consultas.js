@@ -9,8 +9,8 @@
 // - Hospitalización por día: $150 cada 24 h, solo si el ingreso lo captó el
 //   médico de guardia (no externos, no pacientes del Dr. López Victoria,
 //   no pacientes quirúrgicos).
-// - Turnos de 24 h: el tabulador los limita a lunes, miércoles, viernes y
-//   sábado; el sistema avisa pero no bloquea (hay casos reales en otros días).
+// - Turnos de 24 h: se pueden registrar cualquier día (la clínica los paga
+//   todos los días, aunque el tabulador mencione lunes, miércoles, viernes y sábado).
 // - Los montos se congelan al capturar.
 // ================================================================
 import { getClient } from './supabase';
@@ -99,14 +99,13 @@ export const procedimientoNombre = (clave) => PROCEDIMIENTOS.find(p => p.clave =
 
 /**
  * Turnos de guardia, como en la nómina: TURNO (quién) y GUARDIA (cuál).
- * dias: días que marca el tabulador (0 = domingo … 6 = sábado); solo se avisa.
  */
 export const TURNOS = [
-  { clave: 'turno_matutino', nombre: 'Médico de guardia, matutino (09:00 a 21:00)', turno: 'MEDICO DE GUARDIA', guardia: 'MATUTINO', monto: 200, dias: null },
-  { clave: 'turno_nocturno', nombre: 'Médico de guardia, nocturno (21:00 a 09:00)', turno: 'MEDICO DE GUARDIA', guardia: 'NOCTURNO', monto: 250, dias: null },
-  { clave: 'turno_24h', nombre: 'Médico de guardia, 24 h', turno: 'MEDICO DE GUARDIA', guardia: '24 HRS', monto: 300, dias: [1, 3, 5, 6] },
-  { clave: 'turno_hosp_24h', nombre: 'Médico de hospitalización, 24 h', turno: 'MEDICO DE HOSPITALIZACION', guardia: '24 HRS', monto: 1500, dias: [1, 3, 5, 6] },
-  { clave: 'turno_apoyo', nombre: 'Médico de apoyo', turno: 'MEDICO DE APOYO', guardia: 'APOYO', monto: 300, dias: null },
+  { clave: 'turno_matutino', nombre: 'Médico de guardia, matutino (09:00 a 21:00)', turno: 'MEDICO DE GUARDIA', guardia: 'MATUTINO', monto: 200 },
+  { clave: 'turno_nocturno', nombre: 'Médico de guardia, nocturno (21:00 a 09:00)', turno: 'MEDICO DE GUARDIA', guardia: 'NOCTURNO', monto: 250 },
+  { clave: 'turno_24h', nombre: 'Médico de guardia, 24 h', turno: 'MEDICO DE GUARDIA', guardia: '24 HRS', monto: 300 },
+  { clave: 'turno_hosp_24h', nombre: 'Médico de hospitalización, 24 h', turno: 'MEDICO DE HOSPITALIZACION', guardia: '24 HRS', monto: 1500 },
+  { clave: 'turno_apoyo', nombre: 'Médico de apoyo', turno: 'MEDICO DE APOYO', guardia: 'APOYO', monto: 300 },
 ];
 /** Rol del médico en el turno y guardias que puede cubrir (rol + guardia definen el concepto y su precio). */
 export const ROLES_TURNO = [
@@ -137,13 +136,7 @@ export const turnoDescripcion = (t) => {
   return `${rol}, ${g === '24 HRS' ? '24 h' : g.toLowerCase()}`;
 };
 
-export const DIAS_24H_LABEL = 'lunes, miércoles, viernes y sábado';
 export const turnoInfo = (clave) => TURNOS.find(t => t.clave === clave) || { clave, nombre: clave, turno: clave, guardia: '' };
-export const turnoEnDiaTabulador = (clave, isoDate) => {
-  const t = TURNOS.find(x => x.clave === clave);
-  if (!t?.dias || !isoDate) return true;
-  return t.dias.includes(new Date(isoDate + 'T00:00:00').getDay());
-};
 
 /** Conceptos con monto configurable en Nómina > Honorarios. */
 export const CONCEPTOS = [
