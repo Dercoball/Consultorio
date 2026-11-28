@@ -4,7 +4,7 @@
 // CONSULTA EXTERNA"): una hoja por médico con FECHA, FOLIO, PACIENTE,
 // EDAD, SEXO, DIAGNOSTICOS, PRIMERA VEZ, SUBSECUENTE y OBSERVACIONES.
 // ================================================================
-import { observacionesDe, esSinFolio } from './consultas';
+import { observacionesDe, esSinFolio, compararFechaFolio } from './consultas';
 import { addDays } from './payroll';
 
 const sinAcentos = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -12,9 +12,8 @@ export const mayus = (s) => sinAcentos(s).toUpperCase().trim();
 
 export const SEXO_HOJA = { M: 'MASCULINO', F: 'FEMENINO' };
 
-/** Renglones de la hoja ordenados por fecha y hora. */
-export const ordenarHoja = (rows) => [...rows].sort((a, b) =>
-  (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
+/** Renglones de la hoja ordenados por fecha y folio. */
+export const ordenarHoja = (rows) => [...rows].sort(compararFechaFolio);
 
 /** Descarga la hoja diaria en Excel: una pestaña por médico. */
 export const downloadHojaExcel = async (rows, monday, medico = '') => {

@@ -7,7 +7,7 @@
 // ================================================================
 import {
   TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
-  turnoInfo, turnoEnDiaTabulador, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA,
+  turnoInfo, turnoEnDiaTabulador, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio,
 } from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -193,7 +193,7 @@ export const buildWeeklyPayroll = (consultas, turnos, monday, doctorsCatalog = [
   for (const a of ajustes.filter(x => x.semana === monday && Number(x.monto))) doctorEntry(a.doctor_name);
 
   const doctors = [...byDoctor.values()].map(doc => {
-    doc.consultas.sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
+    doc.consultas.sort(compararFechaFolio);
     doc.turnos.sort((a, b) => a.fecha.localeCompare(b.fecha));
     const secciones = Object.fromEntries(SECCIONES.map(s => [s.clave, []]));
     for (const c of doc.consultas) for (const l of lineasDeConsulta(c)) secciones[l.seccion].push(l);

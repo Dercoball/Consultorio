@@ -345,7 +345,21 @@ const writeDemo = (rows) => localStorage.setItem(DEMO_KEY, JSON.stringify(rows))
 /** Identificador único local (los de Date.now() pueden repetirse en el mismo milisegundo). */
 const newId = (prefix) => `${prefix}-${(globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`)}`;
 
-const sortByFechaHora = (a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || ''));
+/**
+ * Orden de las listas: fecha y, dentro del día, folio numérico (98 antes de 102;
+ * los "SIN FOLIO" al final del día). La hora solo desempata.
+ * No depende del orden en que se capturaron.
+ */
+export const compararFechaFolio = (a, b) => {
+  const f = String(a.fecha || '').localeCompare(String(b.fecha || ''));
+  if (f) return f;
+  const sa = esSinFolio(a.folio), sb = esSinFolio(b.folio);
+  if (sa !== sb) return sa ? 1 : -1;
+  const fo = String(a.folio || '').localeCompare(String(b.folio || ''), 'es', { numeric: true, sensitivity: 'base' });
+  if (fo) return fo;
+  return String(a.hora || '').localeCompare(String(b.hora || ''));
+};
+const sortByFechaHora = compararFechaFolio;
 
 // ---------------------------------------------------------------
 // Consultas
@@ -362,7 +376,7 @@ export const fetchConsultas = async (desde, hasta) => {
         .lte('fecha', hasta)
         .order('fecha', { ascending: true })
         .order('hora', { ascending: true });
-      if (!error && data) return data;
+      if (!error && data) return [...data].sort(sortByFechaHora);
       console.error('No se pudieron leer las consultas de Supabase:', error?.message);
     } catch (e) {
       console.error('No se pudieron leer las consultas de Supabase:', e);
