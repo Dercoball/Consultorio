@@ -9,6 +9,7 @@ import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
+const PROC_OTRO = 'otro'; // procedimiento que no está en la lista: solo se escribe el precio
 
 export const money = (n) => {
   const v = Number(n || 0);
@@ -155,6 +156,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [puntos, setPuntos] = useState(init.puntos);
   const [procedimientos, setProcedimientos] = useState(init.procedimientos);
   const [procPendiente, setProcPendiente] = useState('');
+  const [otroPrecio, setOtroPrecio] = useState(''); // procedimiento OTRO: precio a mano
+  const otroProcRef = useRef(null);
   const [hosp, setHosp] = useState(init.hosp);
   const [dias, setDias] = useState(init.dias);
   const [diasEstancia, setDiasEstancia] = useState(init.diasEstancia);
@@ -260,6 +263,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setPuntos(1);
     setProcedimientos([]);
     setProcPendiente('');
+    setOtroPrecio('');
     setHosp(false);
     setDias(1);
     setDiasEstancia(1);
@@ -274,6 +278,17 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
   const addProcedimiento = () => {
     if (!procPendiente) return;
+    if (procPendiente === PROC_OTRO) {
+      if (otroPrecio === '' || Number.isNaN(Number(otroPrecio)) || Number(otroPrecio) < 0) {
+        setError('Escribe el precio del otro procedimiento.'); otroProcRef.current?.focus(); return;
+      }
+      setProcedimientos(list => [...list, { clave: PROC_OTRO, nombre: 'Otro procedimiento', monto: otroPrecio }]);
+      setOtroPrecio('');
+      setError('');
+      setProcPendiente('');
+      setTimeout(() => procRef.current?.focus(), 0);
+      return;
+    }
     setProcedimientos(list => [...list, procPendiente]);
     setProcPendiente('');
   };
@@ -407,7 +422,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const handleFormKeyDown = (e) => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
-    if (e.target === procRef.current) { addProcedimiento(); return; } // Enter en el selector agrega el procedimiento
+    // Enter en el selector agrega el procedimiento; con OTRO pasa al precio, y Enter en el precio lo agrega
+    if (e.target === procRef.current) { if (procPendiente === PROC_OTRO) otroProcRef.current?.focus(); else addProcedimiento(); return; }
+    if (e.target === otroProcRef.current) { addProcedimiento(); return; }
     if (e.target.dataset?.precioProc !== undefined) return; // precio de un procedimiento agregado: no guarda
     if (e.target === folioRef.current && !folio.trim() && folioSugerido) setFolio(folioSugerido);
     if (e.target === medicoRef.current && doctor) setDoctorText(doctor.full_name);
@@ -671,13 +688,23 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
             <span className="check-group proc-group">
               <select ref={procRef} className="form-select sm" value={procPendiente}
-                onChange={(e) => setProcPendiente(e.target.value)}
+                onChange={(e) => { setProcPendiente(e.target.value); if (e.target.value === PROC_OTRO) setTimeout(() => otroProcRef.current?.focus(), 0); }}
                 aria-label="Procedimiento" aria-keyshortcuts="Alt+P" title="Alt+P, Enter para agregar">
                 <option value="">Procedimiento…</option>
                 {PROCEDIMIENTOS.map(p => (
                   <option key={p.clave} value={p.clave}>{p.nombre}, {money(honorarios?.[procKey(p.clave)] ?? p.monto)}</option>
                 ))}
+                <option value={PROC_OTRO}>OTRO (escribe el precio)</option>
               </select>
+              {procPendiente === PROC_OTRO && (
+                // Otro: procedimiento que no está en la lista; solo se escribe el precio
+                <span className="proc-precio">
+                  <span aria-hidden="true">$</span>
+                  <input ref={otroProcRef} type="number" min="0" step="0.01" inputMode="decimal" className="num" data-otro-proc=""
+                    value={otroPrecio} onChange={(e) => setOtroPrecio(e.target.value)} placeholder="Precio"
+                    aria-label="Precio del otro procedimiento" title="Enter para agregar" />
+                </span>
+              )}
               <button type="button" className="btn" onClick={addProcedimiento} disabled={!procPendiente}>Agregar</button>
             </span>
           </div>
