@@ -8,6 +8,8 @@ import {
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
 
+const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
+
 export const money = (n) => {
   const v = Number(n || 0);
   const abs = Math.abs(v).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -146,6 +148,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [programacion, setProgramacion] = useState(init.programacion);
   const [programacionMonto, setProgramacionMonto] = useState(init.programacionMonto); // cada cirugía programada cobra distinto
   const [cirugiaProgramada, setCirugiaProgramada] = useState(init.cirugiaProgramada); // del catálogo del tabulador; llena el precio
+  // "Otro": cirugía que no está en el catálogo; se escribe el nombre y el precio a mano
+  const [cirugiaOtra, setCirugiaOtra] = useState(() => Boolean(init.cirugiaProgramada) && !CIRUGIAS_PROGRAMADAS.some(x => x.nombre === init.cirugiaProgramada));
+  const otraRef = useRef(null);
   const [sutura, setSutura] = useState(init.sutura);
   const [puntos, setPuntos] = useState(init.puntos);
   const [procedimientos, setProcedimientos] = useState(init.procedimientos);
@@ -250,6 +255,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setProgramacion(false);
     setProgramacionMonto(null);
     setCirugiaProgramada('');
+    setCirugiaOtra(false);
     setSutura(false);
     setPuntos(1);
     setProcedimientos([]);
@@ -292,6 +298,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
     if (!sexo) { setError('Marca el sexo del paciente: M masculino o F femenino.'); focusSexo(); return; }
+    if (programacion && cirugiaOtra && !cirugiaProgramada.trim()) { setError('Escribe qué cirugía fue (opción OTRO).'); otraRef.current?.focus(); return; }
+    if (programacion && cirugiaOtra && (programacionMonto === null || programacionMonto === '')) { setError('Escribe el precio de la cirugía programada.'); otraRef.current?.focus(); return; }
     if (!edad.trim()) { setError('Escribe la edad del paciente: años, o meses con M (por ejemplo 3M).'); edadRef.current?.focus(); return; }
     if (!validAmount(monto)) {
       setError(Number(monto) < 0
@@ -584,20 +592,32 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
               {programacion && (
                 // La cirugía del tabulador llena el precio (se puede cambiar); en la nómina sale como PROGRAMACION DE CIRUGIA
                 <>
-                  <select ref={progRef} className="form-select sm cirugia-select" value={cirugiaProgramada} data-precio-proc=""
+                  <select ref={progRef} className="form-select sm cirugia-select" value={cirugiaOtra ? OTRA_CIRUGIA : cirugiaProgramada} data-precio-proc=""
                     onChange={(e) => {
                       const nombre = e.target.value;
+                      if (nombre === OTRA_CIRUGIA) {
+                        // Otra: nombre y precio a mano
+                        setCirugiaOtra(true);
+                        setCirugiaProgramada('');
+                        setProgramacionMonto('');
+                        setTimeout(() => otraRef.current?.focus(), 0);
+                        return;
+                      }
+                      setCirugiaOtra(false);
                       setCirugiaProgramada(nombre);
                       const cx = CIRUGIAS_PROGRAMADAS.find(x => x.nombre === nombre);
                       if (cx) setProgramacionMonto(String(cx.monto));
                     }}
                     aria-label="Cirugía programada" title="Elige la cirugía para llenar el precio">
                     <option value="">Cirugía…</option>
-                    {cirugiaProgramada && !CIRUGIAS_PROGRAMADAS.some(x => x.nombre === cirugiaProgramada) && (
-                      <option value={cirugiaProgramada}>{cirugiaProgramada}</option>
-                    )}
                     {CIRUGIAS_PROGRAMADAS.map(x => <option key={x.nombre} value={x.nombre}>{x.nombre}, {money(x.monto)}</option>)}
+                    <option value={OTRA_CIRUGIA}>OTRO (no está en la lista)</option>
                   </select>
+                  {cirugiaOtra && (
+                    <input ref={otraRef} className="form-input sm cirugia-otra" value={cirugiaProgramada} data-precio-proc=""
+                      onChange={(e) => setCirugiaProgramada(e.target.value.toUpperCase())}
+                      placeholder="¿Qué cirugía?" aria-label="Nombre de la cirugía" />
+                  )}
                   <span className="proc-precio">
                     <span aria-hidden="true">$</span>
                     <input type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
