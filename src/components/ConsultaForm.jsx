@@ -3,7 +3,7 @@ import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, H
 import {
   createConsulta, updateConsulta, fetchDiagnosticos, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
-  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente,
+  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
@@ -88,6 +88,10 @@ const initialState = (c, today, preset = null) => {
   }
   const puntos = Number(c.puntos_sutura) || 0;
   const dias = Number(c.dias_hospitalizacion) || 0;
+  // Registros anteriores con "Cirugía" como procedimiento: pasa al precio de la programación
+  const guardados = Array.isArray(c.procedimientos) ? c.procedimientos : [];
+  const cirugiaProc = guardados.filter(esCirugiaProc).reduce((s, p) => s + (Number(p.monto) || 0), 0);
+  const conProgramacion = Boolean(c.programacion_cirugia) || cirugiaProc > 0;
   return {
     folio: c.folio || '',
     fecha: c.fecha || today,
@@ -100,12 +104,12 @@ const initialState = (c, today, preset = null) => {
     // General o nocturna elegida a mano (distinta a la que marca la hora) se conserva
     tipoPago: isConsulta(c.tipo) && c.tipo === detectTipo(c.hora?.slice(0, 5)) ? null : c.tipo,
     montoManual: String(Number(c.honorario) || 0),
-    programacion: Boolean(c.programacion_cirugia),
-    programacionMonto: c.programacion_cirugia ? String(Number(c.monto_programacion) || 0) : null,
+    programacion: conProgramacion,
+    programacionMonto: conProgramacion ? String((Number(c.monto_programacion) || 0) + cirugiaProc) : null,
     sutura: puntos > 0,
     puntos: puntos || 1,
     // Se conservan tal cual (con su precio guardado); los antiguos vienen como clave
-    procedimientos: Array.isArray(c.procedimientos) ? c.procedimientos : [],
+    procedimientos: guardados.filter(p => !esCirugiaProc(p)),
     hosp: dias > 0,
     dias: dias || 1,
     // Ingreso hospitalario: días que estuvo = 1 (cubre el ingreso) + días extra pagados

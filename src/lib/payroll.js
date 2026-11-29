@@ -95,14 +95,13 @@ export const lineasDeConsulta = (c) => {
   if (puntos > 0) {
     lineas.push({ ...base, seccion, servicio: `SUTURA (${puntos} ${puntos === 1 ? 'PUNTO' : 'PUNTOS'})`, monto: Number(c.monto_sutura) || 0 });
   }
-  const procs = procedimientosGuardados(c);
+  const todos = procedimientosGuardados(c);
+  // Registros anteriores con "Cirugía" como procedimiento: se suman a la programación de cirugía
+  const montoCirugiaProc = todos.filter(esCirugiaProc).reduce((s, p) => s + (Number(p.monto) || 0), 0);
+  const procs = todos.filter(p => !esCirugiaProc(p));
   if (procs.length) {
-    for (const p of procs) {
-      // La cirugía va al apartado CIRUGIAS con su tipo como servicio
-      if (esCirugiaProc(p)) lineas.push({ ...base, seccion: 'cirugias', servicio: String(p.tipo || 'CIRUGIA').toUpperCase(), monto: Number(p.monto) || 0 });
-      else lineas.push({ ...base, seccion, servicio: p.nombre.toUpperCase(), monto: Number(p.monto) || 0 });
-    }
-  } else if (Number(c.monto_procedimiento) > 0) {
+    for (const p of procs) lineas.push({ ...base, seccion, servicio: p.nombre.toUpperCase(), monto: Number(p.monto) || 0 });
+  } else if (!todos.length && Number(c.monto_procedimiento) > 0) {
     lineas.push({ ...base, seccion, servicio: 'PROCEDIMIENTOS', monto: Number(c.monto_procedimiento) || 0 });
   }
   const dias = Number(c.dias_hospitalizacion) || 0;
@@ -111,8 +110,9 @@ export const lineasDeConsulta = (c) => {
     const extra = c.tipo === 'hospitalizacion' ? ` EXTRA` : '';
     lineas.push({ ...base, seccion: 'ingresos', servicio: `HOSPITALIZACION (${dias} ${dias === 1 ? 'DIA' : 'DIAS'}${extra})`, monto: Number(c.monto_dias_hosp) || 0 });
   }
-  if (c.programacion_cirugia) {
-    lineas.push({ ...base, seccion: 'cirugias', servicio: 'PROGRAMACION DE CIRUGIA', monto: Number(c.monto_programacion) || 0 });
+  // Una sola línea en CIRUGIAS por registro
+  if (c.programacion_cirugia || montoCirugiaProc > 0) {
+    lineas.push({ ...base, seccion: 'cirugias', servicio: 'PROGRAMACION DE CIRUGIA', monto: (Number(c.monto_programacion) || 0) + montoCirugiaProc });
   }
   return lineas;
 };
