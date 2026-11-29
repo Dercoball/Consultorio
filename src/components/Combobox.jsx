@@ -56,10 +56,16 @@ export default function Combobox({
     if (!visible || !list || !input) return;
     try { if (!list.matches(':popover-open')) list.showPopover(); } catch { /* sin soporte: queda como absoluta */ }
     const place = () => {
-      const r = input.getBoundingClientRect();
-      list.style.minWidth = `${r.width}px`;
-      list.style.left = `${Math.max(8, Math.min(r.left, window.innerWidth - list.offsetWidth - 8))}px`;
-      const below = window.innerHeight - r.bottom - 8;
+      // En pantallas grandes la app usa zoom en <html> (index.css): las medidas de
+      // getBoundingClientRect vienen ya escaladas y hay que pasarlas a px de CSS
+      const z = list.currentCSSZoom || Number(getComputedStyle(document.documentElement).zoom) || 1;
+      const b = input.getBoundingClientRect();
+      const r = { left: b.left / z, top: b.top / z, bottom: b.bottom / z, width: b.width / z };
+      const vw = window.innerWidth / z;
+      const vh = window.innerHeight / z;
+      list.style.minWidth = `${Math.min(r.width, vw - 16)}px`;
+      list.style.left = `${Math.max(8, Math.min(r.left, vw - list.offsetWidth - 8))}px`;
+      const below = vh - r.bottom - 8;
       const fitsBelow = below >= Math.min(list.scrollHeight, 300) || below >= r.top - 8;
       list.style.maxHeight = `${Math.min(300, Math.max(120, (fitsBelow ? below : r.top - 8) - 4))}px`;
       list.style.top = fitsBelow ? `${r.bottom + 4}px` : `${Math.max(8, r.top - 4 - list.offsetHeight)}px`;
