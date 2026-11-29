@@ -4,7 +4,6 @@ import {
   createConsulta, updateConsulta, fetchDiagnosticos, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente,
-  PROC_CIRUGIA, nuevaCirugia,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
@@ -82,7 +81,7 @@ const initialState = (c, today, preset = null) => {
   if (!c) {
     return {
       folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
-      tipoPago: null, montoManual: null, programacion: false, sutura: false, puntos: 1,
+      tipoPago: null, montoManual: null, programacion: false, programacionMonto: null, sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1, diasEstancia: 1,
       ...(preset || {}),
     };
@@ -102,6 +101,7 @@ const initialState = (c, today, preset = null) => {
     tipoPago: isConsulta(c.tipo) && c.tipo === detectTipo(c.hora?.slice(0, 5)) ? null : c.tipo,
     montoManual: String(Number(c.honorario) || 0),
     programacion: Boolean(c.programacion_cirugia),
+    programacionMonto: c.programacion_cirugia ? String(Number(c.monto_programacion) || 0) : null,
     sutura: puntos > 0,
     puntos: puntos || 1,
     // Se conservan tal cual (con su precio guardado); los antiguos vienen como clave
@@ -139,12 +139,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [montoManual, setMontoManual] = useState(init.montoManual);
   const [totalDraft, setTotalDraft] = useState(null); // texto del total mientras se escribe
   const [programacion, setProgramacion] = useState(init.programacion);
+  const [programacionMonto, setProgramacionMonto] = useState(init.programacionMonto); // cada cirugía programada cobra distinto
   const [sutura, setSutura] = useState(init.sutura);
   const [puntos, setPuntos] = useState(init.puntos);
   const [procedimientos, setProcedimientos] = useState(init.procedimientos);
   const [procPendiente, setProcPendiente] = useState('');
-  const [cirugiaTipo, setCirugiaTipo] = useState(''); // "Cirugía" en procedimientos: tipo y precio a mano
-  const [cirugiaPrecio, setCirugiaPrecio] = useState('');
   const [hosp, setHosp] = useState(init.hosp);
   const [dias, setDias] = useState(init.dias);
   const [diasEstancia, setDiasEstancia] = useState(init.diasEstancia);
@@ -164,8 +163,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const montoRef = useRef(null);
   const puntosRef = useRef(null);
   const procRef = useRef(null);
-  const cirugiaTipoRef = useRef(null);
-  const cirugiaPrecioRef = useRef(null);
+  const progRef = useRef(null);
   const diasRef = useRef(null);
 
   // Diagnósticos ya usados, para sugerirlos al escribir
@@ -192,6 +190,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     tipo,
     fees: honorarios,
     programacion,
+    programacionMonto,
     puntos: sutura ? puntos : 0,
     baseManual: montoManual,
     procedimientos,
@@ -242,15 +241,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setMontoManual(null);
     setTotalDraft(null);
     setProgramacion(false);
+    setProgramacionMonto(null);
     setSutura(false);
     setPuntos(1);
     setProcedimientos([]);
     setProcPendiente('');
-    setCirugiaTipo('');
-    setCirugiaPrecio('');
     setHosp(false);
     setDias(1);
-    setDiasEstancia(1);
     setDiasEstancia(1);
     setError('');
   };
@@ -261,21 +258,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setMontoManual(null);
   };
 
-  const esCirugiaPendiente = procPendiente === PROC_CIRUGIA;
   const addProcedimiento = () => {
     if (!procPendiente) return;
-    if (esCirugiaPendiente) {
-      if (!cirugiaTipo.trim()) { setError('Escribe el tipo de cirugía.'); cirugiaTipoRef.current?.focus(); return; }
-      if (cirugiaPrecio === '' || Number.isNaN(Number(cirugiaPrecio)) || Number(cirugiaPrecio) < 0) {
-        setError('Escribe el precio de la cirugía.'); cirugiaPrecioRef.current?.focus(); return;
-      }
-      setProcedimientos(list => [...list, nuevaCirugia(cirugiaTipo, cirugiaPrecio)]);
-      setCirugiaTipo('');
-      setCirugiaPrecio('');
-      setError('');
-    } else {
-      setProcedimientos(list => [...list, procPendiente]);
-    }
+    setProcedimientos(list => [...list, procPendiente]);
     setProcPendiente('');
   };
   const removeProcedimiento = (index) => setProcedimientos(list => list.filter((_, i) => i !== index));
@@ -378,7 +363,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       else if (alt && key === 'v') { e.preventDefault(); setVisita(v => (v === 'primera_vez' ? 'subsecuente' : 'primera_vez')); }
       else if (alt && key === 't') { e.preventDefault(); tipoRef.current?.focus(); }
       else if (alt && key === 'm') { e.preventDefault(); montoRef.current?.focus(); montoRef.current?.select(); }
-      else if (alt && key === 'c') { e.preventDefault(); setProgramacion(v => !v); }
+      else if (alt && key === 'c') { e.preventDefault(); toggle(setProgramacion, !programacion, progRef); }
       else if (alt && key === 's') { e.preventDefault(); toggle(setSutura, !sutura, puntosRef); }
       else if (alt && key === 'p') { e.preventDefault(); procRef.current?.focus(); }
       else if (alt && key === 'h') { e.preventDefault(); if (tipo === 'hospitalizacion') diasRef.current?.focus(); else toggle(setHosp, !hosp, diasRef); }
@@ -407,14 +392,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const handleFormKeyDown = (e) => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
-    // Enter en el selector agrega el procedimiento; con "Cirugía" pasa al tipo, luego al precio y agrega
-    if (e.target === procRef.current) {
-      if (esCirugiaPendiente) cirugiaTipoRef.current?.focus();
-      else addProcedimiento();
-      return;
-    }
-    if (e.target === cirugiaTipoRef.current) { cirugiaPrecioRef.current?.focus(); return; }
-    if (e.target === cirugiaPrecioRef.current) { addProcedimiento(); procRef.current?.focus(); return; }
+    if (e.target === procRef.current) { addProcedimiento(); return; } // Enter en el selector agrega el procedimiento
     if (e.target.dataset?.precioProc !== undefined) return; // precio de un procedimiento agregado: no guarda
     if (e.target === folioRef.current && !folio.trim() && folioSugerido) setFolio(folioSugerido);
     if (e.target === medicoRef.current && doctor) setDoctorText(doctor.full_name);
@@ -589,11 +567,23 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         <fieldset className="capture-extras">
           <legend className="form-label">Extras</legend>
           <div className="extras-row">
-            <label className="check" title="Alt+C">
-              <input type="checkbox" checked={programacion} onChange={(e) => setProgramacion(e.target.checked)} aria-keyshortcuts="Alt+C" />
-              Programación de cirugía
-              {programacion && <span className="muted num">{money(pago.montoProgramacion)}</span>}
-            </label>
+            <span className="check-group">
+              <label className="check" title="Alt+C">
+                <input type="checkbox" checked={programacion} aria-keyshortcuts="Alt+C"
+                  onChange={(e) => { setProgramacion(e.target.checked); if (e.target.checked) setTimeout(() => progRef.current?.focus(), 0); }} />
+                Programación de cirugía
+              </label>
+              {programacion && (
+                // Cada cirugía programada cobra distinto: el precio se escribe aquí
+                <span className="proc-precio">
+                  <span aria-hidden="true">$</span>
+                  <input ref={progRef} type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
+                    value={programacionMonto ?? String(pago.montoProgramacion)}
+                    onChange={(e) => setProgramacionMonto(e.target.value)} onFocus={(e) => e.target.select()}
+                    aria-label="Precio de la programación de cirugía" title="Precio de esta cirugía programada" />
+                </span>
+              )}
+            </span>
 
             <span className="check-group">
               <label className="check" title="Alt+S">
@@ -646,22 +636,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
                 onChange={(e) => setProcPendiente(e.target.value)}
                 aria-label="Procedimiento" aria-keyshortcuts="Alt+P" title="Alt+P, Enter para agregar">
                 <option value="">Procedimiento…</option>
-                <option value={PROC_CIRUGIA}>Cirugía (escribe el tipo y el precio)</option>
                 {PROCEDIMIENTOS.map(p => (
                   <option key={p.clave} value={p.clave}>{p.nombre}, {money(honorarios?.[procKey(p.clave)] ?? p.monto)}</option>
                 ))}
               </select>
-              {esCirugiaPendiente && (
-                <>
-                  <input ref={cirugiaTipoRef} className="form-input sm cirugia-tipo" value={cirugiaTipo}
-                    onChange={(e) => setCirugiaTipo(e.target.value)} placeholder="Tipo de cirugía" aria-label="Tipo de cirugía" autoFocus />
-                  <span className="total-input-wrap cirugia-precio">
-                    <span className="total-currency" aria-hidden="true">$</span>
-                    <input ref={cirugiaPrecioRef} type="number" min="0" step="0.01" inputMode="decimal" className="form-input sm num"
-                      value={cirugiaPrecio} onChange={(e) => setCirugiaPrecio(e.target.value)} placeholder="Precio" aria-label="Precio de la cirugía" />
-                  </span>
-                </>
-              )}
               <button type="button" className="btn" onClick={addProcedimiento} disabled={!procPendiente}>Agregar</button>
             </span>
           </div>

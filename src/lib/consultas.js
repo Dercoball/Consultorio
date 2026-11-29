@@ -97,12 +97,8 @@ export const PROCEDIMIENTOS = [
 export const procKey = (clave) => `proc_${clave}`;
 export const procedimientoNombre = (clave) => PROCEDIMIENTOS.find(p => p.clave === clave)?.nombre || clave;
 
-/** Cirugía como procedimiento: no viene en el tabulador; se escribe el tipo y el precio. */
+/** Cirugía guardada como procedimiento (registros anteriores); hoy se usa Programación de cirugía con su precio. */
 export const PROC_CIRUGIA = 'cirugia';
-export const nuevaCirugia = (tipoCirugia, monto) => {
-  const t = String(tipoCirugia || '').trim();
-  return { clave: PROC_CIRUGIA, tipo: t, nombre: `Cirugía: ${t}`, monto: Number(monto) || 0 };
-};
 export const esCirugiaProc = (p) => p?.clave === PROC_CIRUGIA;
 
 /**
@@ -187,13 +183,14 @@ export const DEFAULT_FEES = {
  * procedimientos: lista de claves (se permiten repetidas) u objetos
  * {clave, nombre?, tipo?, monto?}; si traen monto, ese precio manda sobre el tabulador.
  */
-export const calcularPago = ({ tipo, fees, programacion = false, puntos = 0, baseManual = null, procedimientos = [], diasHosp = 0 }) => {
+export const calcularPago = ({ tipo, fees, programacion = false, programacionMonto = null, puntos = 0, baseManual = null, procedimientos = [], diasHosp = 0 }) => {
   const n = Math.max(0, Math.min(MAX_PUNTOS_SUTURA, Number(puntos) || 0));
   const d = Math.max(0, Math.min(MAX_DIAS_HOSP, Number(diasHosp) || 0));
   const anulaConsulta = isConsulta(tipo) && n >= PUNTOS_SIN_CONSULTA;
   const baseSugerida = anulaConsulta ? 0 : (Number(fees?.[tipo]) || 0);
   const base = baseManual !== null && baseManual !== undefined && baseManual !== '' ? Number(baseManual) : baseSugerida;
-  const montoProgramacion = programacion ? (Number(fees?.programacion_cirugia) || 0) : 0;
+  const conPrecio = programacionMonto !== null && programacionMonto !== undefined && programacionMonto !== '';
+  const montoProgramacion = programacion ? (conPrecio ? Number(programacionMonto) || 0 : Number(fees?.programacion_cirugia) || 0) : 0;
   const montoSutura = n * (Number(fees?.punto_sutura) || 0);
   const procedimientosDetalle = procedimientos.map(p => {
     const o = typeof p === 'string' ? { clave: p } : p;
@@ -284,8 +281,8 @@ export const observacionesDe = (c) => {
 export const esPendiente = (c) => c?.estado === 'pendiente';
 
 /** Arma los campos a guardar de una consulta a partir del formulario. */
-export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, edad = '', diagnostico = '', doctor_name, visita, tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
-  const p = calcularPago({ tipo, fees, programacion, puntos, baseManual, procedimientos, diasHosp });
+export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, edad = '', diagnostico = '', doctor_name, visita, tipo, fees, programacion, programacionMonto = null, puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
+  const p = calcularPago({ tipo, fees, programacion, programacionMonto, puntos, baseManual, procedimientos, diasHosp });
   return {
     folio: String(folio).trim(),
     fecha,
