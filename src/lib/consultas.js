@@ -36,7 +36,16 @@ export const HORARIO_LABELS = {
 /** Tipos de pago, en el orden en que aparecen en la captura. */
 export const TIPOS_PAGO = ['general', 'nocturna', 'corta_estancia', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'ayudantia'];
 
+/**
+ * Sin tipo de pago: el registro solo paga extras (por ejemplo, la programación de
+ * cirugía que detectó el médico en un paciente que ya estaba ingresado).
+ * No va en TIPOS_PAGO porque no tiene honorario configurable.
+ */
+export const SIN_PAGO = 'sin_pago';
+export const esSinPago = (tipo) => tipo === SIN_PAGO;
+
 export const TIPO_LABELS = {
+  sin_pago: 'Sin tipo de pago',
   general: 'Consulta general',
   nocturna: 'Consulta nocturna',
   corta_estancia: 'Corta estancia',
@@ -58,6 +67,7 @@ export const SERVICIO_NOMINA = {
 };
 
 export const TIPO_NOTAS = {
+  sin_pago: 'Solo se pagan los extras (por ejemplo, programación de cirugía de un paciente ya ingresado).',
   hospitalizacion: 'Ingreso captado en consulta o por el médico de hospitalización.',
   cirugia_programada: 'Ingreso programado de cirugía.',
   ingreso_programado: 'Ingreso programado (cirugías y rentas).',
@@ -230,8 +240,8 @@ export const calcularPago = ({ tipo, fees, programacion = false, programacionMon
   const n = Math.max(0, Math.min(MAX_PUNTOS_SUTURA, Number(puntos) || 0));
   const d = Math.max(0, Math.min(MAX_DIAS_HOSP, Number(diasHosp) || 0));
   const anulaConsulta = isConsulta(tipo) && n >= PUNTOS_SIN_CONSULTA;
-  const baseSugerida = anulaConsulta ? 0 : (Number(fees?.[tipo]) || 0);
-  const base = baseManual !== null && baseManual !== undefined && baseManual !== '' ? Number(baseManual) : baseSugerida;
+  const baseSugerida = anulaConsulta || esSinPago(tipo) ? 0 : (Number(fees?.[tipo]) || 0);
+  const base = esSinPago(tipo) ? 0 : baseManual !== null && baseManual !== undefined && baseManual !== '' ? Number(baseManual) : baseSugerida;
   const conPrecio = programacionMonto !== null && programacionMonto !== undefined && programacionMonto !== '';
   const montoProgramacion = programacion ? (conPrecio ? Number(programacionMonto) || 0 : Number(fees?.programacion_cirugia) || 0) : 0;
   const montoSutura = n * (Number(fees?.punto_sutura) || 0);

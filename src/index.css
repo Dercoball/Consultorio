@@ -1447,6 +1447,7 @@ kbd {
 /* Tipos de pago distintos de consulta: texto normal */
 .tipo-hospitalizacion, .tipo-cirugia_programada, .tipo-ingreso_programado, .tipo-corta_estancia, .tipo-ayudantia { color: var(--ink); }
 .tipo-hospitalizacion svg, .tipo-cirugia_programada svg, .tipo-ingreso_programado svg, .tipo-corta_estancia svg, .tipo-ayudantia svg { color: var(--ink-2); }
+.tipo-sin_pago, .tipo-sin_pago svg { color: var(--ink-2); }
 
 /* Honorarios por concepto */
 .fees-sections {

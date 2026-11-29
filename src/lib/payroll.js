@@ -7,7 +7,7 @@
 // ================================================================
 import {
   TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
-  turnoInfo, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio, esCirugiaProc,
+  turnoInfo, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio, esCirugiaProc, esSinPago,
 } from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -75,7 +75,7 @@ const seccionDeTipo = (tipo) => {
   if (isConsulta(tipo)) return 'consultas';
   if (tipo === 'corta_estancia') return 'corta_estancia';
   if (tipo === 'ayudantia') return 'cirugias';
-  return 'ingresos';
+  return 'ingresos'; // ingresos y "sin tipo de pago" (paciente ya ingresado)
 };
 
 /** Renglones de nómina de una consulta: uno por apartado, con el pago principal y sus extras juntos. */
@@ -85,13 +85,16 @@ export const lineasDeConsulta = (c) => {
   const lineas = [];
   const puntos = Number(c.puntos_sutura) || 0;
   const sinConsulta = isConsulta(c.tipo) && puntos >= PUNTOS_SIN_CONSULTA && !(Number(c.honorario) > 0);
-  lineas.push({
-    ...base,
-    seccion,
-    servicio: (SERVICIO_NOMINA[c.tipo] || c.tipo) + (sinConsulta ? ` (NO SE PAGA, ${PUNTOS_SIN_CONSULTA}+ PUNTOS)` : ''),
-    monto: Number(c.honorario) || 0,
-    principal: true,
-  });
+  // Sin tipo de pago: no hay renglón principal, solo los extras
+  if (!esSinPago(c.tipo)) {
+    lineas.push({
+      ...base,
+      seccion,
+      servicio: (SERVICIO_NOMINA[c.tipo] || c.tipo) + (sinConsulta ? ` (NO SE PAGA, ${PUNTOS_SIN_CONSULTA}+ PUNTOS)` : ''),
+      monto: Number(c.honorario) || 0,
+      principal: true,
+    });
+  }
   if (puntos > 0) {
     lineas.push({ ...base, seccion, servicio: `SUTURA (${puntos} ${puntos === 1 ? 'PUNTO' : 'PUNTOS'})`, monto: Number(c.monto_sutura) || 0 });
   }

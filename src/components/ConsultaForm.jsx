@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass } from 'lucide-react';
+import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass, Ban } from 'lucide-react';
 import {
   createConsulta, updateConsulta, fetchDiagnosticos, partesDiagnostico, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
+  SIN_PAGO, esSinPago,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
@@ -65,6 +66,7 @@ const TIPO_ICONS = {
   cirugia_programada: Scissors,
   ingreso_programado: CalendarCheck,
   ayudantia: HeartHandshake,
+  sin_pago: Ban,
 };
 
 export function TipoLabel({ tipo }) {
@@ -319,6 +321,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
     if (!sexo) { setError('Marca el sexo del paciente: M masculino o F femenino.'); focusSexo(); return; }
     if (programacion && cirugiaOtra && (programacionMonto === null || programacionMonto === '')) { setError('Escribe el precio de la cirugía programada (opción OTRO).'); otraRef.current?.focus(); return; }
+    if (esSinPago(tipo) && pago.total <= 0) {
+      setError('Sin tipo de pago solo se guarda con algún extra: programación de cirugía, sutura, procedimiento u hospitalización por día.');
+      tipoRef.current?.focus();
+      return;
+    }
     if (!edad.trim()) { setError('Escribe la edad del paciente: años, o meses con M (por ejemplo 3M).'); edadRef.current?.focus(); return; }
     if (!validAmount(monto)) {
       setError(Number(monto) < 0
@@ -587,11 +594,12 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
                 {TIPO_LABELS[t]}{isConsulta(t) ? ` (${HORARIO_LABELS[t]})` : ''}
               </option>
             ))}
+            <option value={SIN_PAGO}>{TIPO_LABELS[SIN_PAGO]} (solo extras)</option>
           </select>
           {TIPO_NOTAS[tipo] && <span className="form-hint">{TIPO_NOTAS[tipo]}</span>}
         </div>
 
-        <div className="form-group capture-monto">
+        {!esSinPago(tipo) && <div className="form-group capture-monto">
           <label className="form-label" htmlFor="cap-monto">
             Pago por {TIPO_LABELS[tipo].toLowerCase()}
             {montoEditado && <button type="button" className="link-btn" onClick={() => setMontoManual(null)}>usar {money(pago.baseSugerida)}</button>}
@@ -602,7 +610,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           {pago.anulaConsulta && montoManual === null && (
             <span className="form-hint rule-note">A partir del {PUNTOS_SIN_CONSULTA}.º punto de sutura no se paga la consulta.</span>
           )}
-        </div>
+        </div>}
 
         <fieldset className="capture-extras">
           <legend className="form-label">Extras</legend>
@@ -764,7 +772,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           {totalBajo && <span className="form-hint rule-note">No puede ser menor que los extras, {money(montoExtras)}.</span>}
           {desglose.length > 0 && (
             <span className="muted capture-breakdown num">
-              {money(pago.base)} {TIPO_LABELS[tipo].toLowerCase()} + {desglose.join(' + ')}
+              {esSinPago(tipo) ? desglose.join(' + ') : `${money(pago.base)} ${TIPO_LABELS[tipo].toLowerCase()} + ${desglose.join(' + ')}`}
             </span>
           )}
         </div>
