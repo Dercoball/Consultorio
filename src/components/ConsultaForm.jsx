@@ -97,7 +97,8 @@ const initialState = (c, today, preset = null) => {
     diagnostico: c.diagnostico || '',
     doctorText: c.doctor_name || '',
     visita: c.visita || 'primera_vez',
-    tipoPago: isConsulta(c.tipo) ? null : c.tipo,
+    // General o nocturna elegida a mano (distinta a la que marca la hora) se conserva
+    tipoPago: isConsulta(c.tipo) && c.tipo === detectTipo(c.hora?.slice(0, 5)) ? null : c.tipo,
     montoManual: String(Number(c.honorario) || 0),
     programacion: Boolean(c.programacion_cirugia),
     sutura: puntos > 0,
@@ -240,8 +241,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   };
 
   const changeTipo = (value) => {
-    // Consulta general/nocturna siempre la decide la hora
-    setTipoPago(isConsulta(value) ? null : value);
+    // General o nocturna: la propone la hora, pero se puede elegir a mano (captura atrasada)
+    setTipoPago(isConsulta(value) && value === tipoHora ? null : value);
     setMontoManual(null);
   };
 
@@ -403,7 +404,6 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     else if ((k === '+' || k === 'add') && fecha < today) { e.preventDefault(); setFecha(addDays(fecha, 1)); }
   };
 
-  const tipoNoAplicable = tipoHora === 'general' ? 'nocturna' : 'general';
   const desglose = [
     pago.montoProgramacion > 0 && `${money(pago.montoProgramacion)} programación`,
     pago.montoSutura > 0 && `${money(pago.montoSutura)} sutura`,
@@ -520,11 +520,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         <div className="form-group capture-tipo-field is-required">
           <label className="form-label" htmlFor="cap-tipo">
             Tipo de pago
-            {isConsulta(tipo) && <span className="auto-note">por la hora, <span className="num">{hora}</span></span>}
+            {isConsulta(tipo) && (tipoPago ? <span className="auto-note">elegida a mano</span> : <span className="auto-note">por la hora, <span className="num">{hora}</span></span>)}
           </label>
           <select id="cap-tipo" ref={tipoRef} className="form-select" value={tipo} onChange={(e) => changeTipo(e.target.value)} aria-keyshortcuts="Alt+T">
             {TIPOS_PAGO.map(t => (
-              <option key={t} value={t} disabled={t === tipoNoAplicable}>
+              <option key={t} value={t}>
                 {TIPO_LABELS[t]}{isConsulta(t) ? ` (${HORARIO_LABELS[t]})` : ''}
               </option>
             ))}
@@ -655,7 +655,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           <p className="form-error" role="alert"><AlertCircle size={14} /> {error}</p>
         ) : (
           <p className="form-hint">
-            Consulta general {HORARIO_LABELS.general} y nocturna {HORARIO_LABELS.nocturna}, por la hora de captura. Los montos se pueden cambiar.
+            Consulta general {HORARIO_LABELS.general} y nocturna {HORARIO_LABELS.nocturna}: se propone por la hora de captura y se puede cambiar (por ejemplo, al capturar otro día). Los montos también se pueden cambiar.
           </p>
         )}
         <ul className="shortcuts" aria-label="Atajos de teclado">
