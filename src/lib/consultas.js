@@ -94,6 +94,49 @@ export const PROCEDIMIENTOS = [
   { clave: 'paracentesis', nombre: 'Paracentesis', monto: 500 },
   { clave: 'ferula', nombre: 'Colocación de férula', monto: 350 },
 ];
+/**
+ * "HONORARIOS PROGRAMACIÓN DE CIRUGÍAS" del tabulador 2026 (pág. 8), con los nombres
+ * tal como vienen. Solo sirve para llenar el precio al marcar Programación de cirugía;
+ * en la nómina sale como PROGRAMACION DE CIRUGIA. El precio se puede cambiar.
+ */
+export const CIRUGIAS_PROGRAMADAS = [
+  { nombre: "AMEU", monto: 600 },
+  { nombre: "AMPUTACION", monto: 1100 },
+  { nombre: "APENDICECTOMIA", monto: 1100 },
+  { nombre: "CESAREA", monto: 1100 },
+  { nombre: "CIRCUNCISIÓN", monto: 600 },
+  { nombre: "COLECISTECTOMÍA LAPAROSCOPICA", monto: 1100 },
+  { nombre: "COLOCACIÓN DE CATETER JJ", monto: 1100 },
+  { nombre: "COLOCACIÓN DE CATETER MAHURKAR", monto: 600 },
+  { nombre: "COLOCACIÓN DE CATETER TENKHOFF", monto: 1100 },
+  { nombre: "COLONOSCOPIA", monto: 600 },
+  { nombre: "COLPOPERINO PLASTIA", monto: 1100 },
+  { nombre: "CRIPTORQUIDEA", monto: 600 },
+  { nombre: "DRENAJE DE ABSCESO", monto: 600 },
+  { nombre: "ELECTROCIRUGÍA", monto: 600 },
+  { nombre: "EMBARAZO ECTÓPICO", monto: 1100 },
+  { nombre: "ENDOSCOPIA", monto: 600 },
+  { nombre: "ESPLENECTOMIA", monto: 1100 },
+  { nombre: "EXCERSIS DE LIPOMA", monto: 600 },
+  { nombre: "FASCIOTOMIA", monto: 1100 },
+  { nombre: "FISTULA ANAL", monto: 600 },
+  { nombre: "FISTULERECTOMIA", monto: 600 },
+  { nombre: "HEMORREIDOCTOMIA", monto: 600 },
+  { nombre: "HERNIA HIATAL", monto: 1100 },
+  { nombre: "HISTERCTOMÍA", monto: 1100 },
+  { nombre: "LAPAROTOMIA EXPLORATORIA", monto: 1100 },
+  { nombre: "LIGADURA DE VARICES ESOFAGICAS", monto: 600 },
+  { nombre: "LUI", monto: 600 },
+  { nombre: "NEFRECTOMIA", monto: 1100 },
+  { nombre: "ORQUIECTOMÍA", monto: 600 },
+  { nombre: "PARTO", monto: 1100 },
+  { nombre: "PLASTIA DE PARED", monto: 1100 },
+  { nombre: "PLASTIA INGUINAL", monto: 1100 },
+  { nombre: "PLASTIA UMBILICAL", monto: 1100 },
+  { nombre: "QUISTE OVARICO", monto: 1100 },
+  { nombre: "RESECCIÓN DE QUISTE VIA LAPARO", monto: 1100 },
+];
+
 export const procKey = (clave) => `proc_${clave}`;
 export const procedimientoNombre = (clave) => PROCEDIMIENTOS.find(p => p.clave === clave)?.nombre || clave;
 
@@ -268,7 +311,8 @@ export const observacionesDe = (c) => {
   const estancia = c.tipo === 'hospitalizacion' && dias > 0 ? dias + 1 : dias;
   if (estancia > 0) parts.push(`HOSPITALIZACION ${estancia} ${estancia === 1 ? 'DIA' : 'DIAS'}`);
   else if (TIPOS_HOSPITALIZADO.includes(c.tipo)) parts.push('HOSPITALIZACION');
-  if (TIPOS_CIRUGIA.includes(c.tipo) || c.programacion_cirugia) parts.push('CIRUGIA');
+  if (c.cirugia_programada) parts.push(`CIRUGIA: ${mayusculas(c.cirugia_programada)}`);
+  else if (TIPOS_CIRUGIA.includes(c.tipo) || c.programacion_cirugia) parts.push('CIRUGIA');
   const procs = procedimientosGuardados(c).map(p => mayusculas(p.nombre));
   const puntos = Number(c.puntos_sutura) || 0;
   if (puntos > 0) procs.unshift(`SUTURA ${puntos} ${puntos === 1 ? 'PUNTO' : 'PUNTOS'}`);
@@ -281,7 +325,7 @@ export const observacionesDe = (c) => {
 export const esPendiente = (c) => c?.estado === 'pendiente';
 
 /** Arma los campos a guardar de una consulta a partir del formulario. */
-export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, edad = '', diagnostico = '', doctor_name, visita, tipo, fees, programacion, programacionMonto = null, puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
+export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, edad = '', diagnostico = '', doctor_name, visita, tipo, fees, programacion, programacionMonto = null, cirugiaProgramada = '', puntos, baseManual, procedimientos, diasHosp, estado = 'terminado' }) => {
   const p = calcularPago({ tipo, fees, programacion, programacionMonto, puntos, baseManual, procedimientos, diasHosp });
   return {
     folio: String(folio).trim(),
@@ -297,6 +341,8 @@ export const construirConsulta = ({ folio, fecha, hora, paciente, sexo = null, e
     honorario: p.base,
     programacion_cirugia: Boolean(programacion),
     monto_programacion: p.montoProgramacion,
+    // Qué cirugía fue (solo para la hoja diaria; la nómina dice PROGRAMACION DE CIRUGIA)
+    cirugia_programada: programacion && String(cirugiaProgramada || '').trim() ? String(cirugiaProgramada).trim() : null,
     puntos_sutura: p.puntos,
     monto_sutura: p.montoSutura,
     procedimientos: p.procedimientosDetalle,

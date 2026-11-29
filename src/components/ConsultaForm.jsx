@@ -3,7 +3,7 @@ import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, H
 import {
   createConsulta, updateConsulta, fetchDiagnosticos, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
-  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc,
+  PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
@@ -81,7 +81,7 @@ const initialState = (c, today, preset = null) => {
   if (!c) {
     return {
       folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
-      tipoPago: null, montoManual: null, programacion: false, programacionMonto: null, sutura: false, puntos: 1,
+      tipoPago: null, montoManual: null, programacion: false, programacionMonto: null, cirugiaProgramada: '', sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1, diasEstancia: 1,
       ...(preset || {}),
     };
@@ -106,6 +106,7 @@ const initialState = (c, today, preset = null) => {
     montoManual: String(Number(c.honorario) || 0),
     programacion: conProgramacion,
     programacionMonto: conProgramacion ? String((Number(c.monto_programacion) || 0) + cirugiaProc) : null,
+    cirugiaProgramada: c.cirugia_programada || '',
     sutura: puntos > 0,
     puntos: puntos || 1,
     // Se conservan tal cual (con su precio guardado); los antiguos vienen como clave
@@ -144,6 +145,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [totalDraft, setTotalDraft] = useState(null); // texto del total mientras se escribe
   const [programacion, setProgramacion] = useState(init.programacion);
   const [programacionMonto, setProgramacionMonto] = useState(init.programacionMonto); // cada cirugía programada cobra distinto
+  const [cirugiaProgramada, setCirugiaProgramada] = useState(init.cirugiaProgramada); // del catálogo del tabulador; llena el precio
   const [sutura, setSutura] = useState(init.sutura);
   const [puntos, setPuntos] = useState(init.puntos);
   const [procedimientos, setProcedimientos] = useState(init.procedimientos);
@@ -195,6 +197,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     fees: honorarios,
     programacion,
     programacionMonto,
+    cirugiaProgramada,
     puntos: sutura ? puntos : 0,
     baseManual: montoManual,
     procedimientos,
@@ -246,6 +249,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setTotalDraft(null);
     setProgramacion(false);
     setProgramacionMonto(null);
+    setCirugiaProgramada('');
     setSutura(false);
     setPuntos(1);
     setProcedimientos([]);
@@ -578,14 +582,30 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
                 Programación de cirugía
               </label>
               {programacion && (
-                // Cada cirugía programada cobra distinto: el precio se escribe aquí
-                <span className="proc-precio">
-                  <span aria-hidden="true">$</span>
-                  <input ref={progRef} type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
-                    value={programacionMonto ?? String(pago.montoProgramacion)}
-                    onChange={(e) => setProgramacionMonto(e.target.value)} onFocus={(e) => e.target.select()}
-                    aria-label="Precio de la programación de cirugía" title="Precio de esta cirugía programada" />
-                </span>
+                // La cirugía del tabulador llena el precio (se puede cambiar); en la nómina sale como PROGRAMACION DE CIRUGIA
+                <>
+                  <select ref={progRef} className="form-select sm cirugia-select" value={cirugiaProgramada} data-precio-proc=""
+                    onChange={(e) => {
+                      const nombre = e.target.value;
+                      setCirugiaProgramada(nombre);
+                      const cx = CIRUGIAS_PROGRAMADAS.find(x => x.nombre === nombre);
+                      if (cx) setProgramacionMonto(String(cx.monto));
+                    }}
+                    aria-label="Cirugía programada" title="Elige la cirugía para llenar el precio">
+                    <option value="">Cirugía…</option>
+                    {cirugiaProgramada && !CIRUGIAS_PROGRAMADAS.some(x => x.nombre === cirugiaProgramada) && (
+                      <option value={cirugiaProgramada}>{cirugiaProgramada}</option>
+                    )}
+                    {CIRUGIAS_PROGRAMADAS.map(x => <option key={x.nombre} value={x.nombre}>{x.nombre}, {money(x.monto)}</option>)}
+                  </select>
+                  <span className="proc-precio">
+                    <span aria-hidden="true">$</span>
+                    <input type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
+                      value={programacionMonto ?? String(pago.montoProgramacion)}
+                      onChange={(e) => setProgramacionMonto(e.target.value)} onFocus={(e) => e.target.select()}
+                      aria-label="Precio de la programación de cirugía" title="Precio de esta cirugía programada; se puede cambiar" />
+                  </span>
+                </>
               )}
             </span>
 

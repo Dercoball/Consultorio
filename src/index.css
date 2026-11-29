@@ -1493,6 +1493,7 @@ kbd {
 .capture-submit { display: flex; gap: 8px; }
 
 .proc-group .form-select { max-width: 320px; }
+.check-group .cirugia-select { max-width: 280px; }
 .proc-list {
   list-style: none;
   display: flex;
