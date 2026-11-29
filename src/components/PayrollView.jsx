@@ -233,7 +233,7 @@ const PRESET_SECCION = {
 /* ---------------------------------------------------------------
    Vista previa de la nómina de un médico (mismo formato que el Excel)
    --------------------------------------------------------------- */
-function NominaSheet({ doctor, monday, readOnly = false, turnosEditables = false, onEditConsulta, onDeleteConsulta, onEditTurno, onDeleteTurno, onAdd, onSaveTotal, onRemoveAjuste }) {
+function NominaSheet({ doctor, monday, readOnly = false, totalSoloLectura = false, onEditConsulta, onDeleteConsulta, onEditTurno, onDeleteTurno, onAdd, onSaveTotal, onRemoveAjuste }) {
   return (
     <div className="sheet">
       <div className="sheet-head">
@@ -252,7 +252,7 @@ function NominaSheet({ doctor, monday, readOnly = false, turnosEditables = false
       {SECCIONES.map(sec => {
         const lineas = doctor.secciones[sec.clave] || [];
         const esTurno = sec.clave === 'turnos';
-        const editable = !readOnly || (esTurno && turnosEditables);
+        const editable = !readOnly;
         return (
           <section key={sec.clave} className="sheet-section">
             <div className="sheet-section-head">
@@ -328,7 +328,7 @@ function NominaSheet({ doctor, monday, readOnly = false, turnosEditables = false
         );
       })}
 
-      <TotalEditable key={`${doctor.name}-${doctor.total}`} doctor={doctor} readOnly={readOnly} onSave={onSaveTotal} onRemove={onRemoveAjuste} />
+      <TotalEditable key={`${doctor.name}-${doctor.total}`} doctor={doctor} readOnly={readOnly || totalSoloLectura} onSave={onSaveTotal} onRemove={onRemoveAjuste} />
     </div>
   );
 }
@@ -807,7 +807,7 @@ export default function PayrollView({
             <div className="modal-header">
               <div>
                 <h2 className="modal-title" id="preview-title">Nómina de {previewDoctor.name}</h2>
-                <p className="modal-sub">Semana del {weekLabel(monday)}.{medico ? ' Agrega aquí tus turnos trabajados; si algo más no coincide, avisa a administración.' : ' Corrige lo necesario antes de descargar.'}</p>
+                <p className="modal-sub">Semana del {weekLabel(monday)}.{medico ? ' Puedes agregar, corregir o borrar tus registros y turnos; el ajuste al total lo hace administración.' : ' Corrige lo necesario antes de descargar.'}</p>
               </div>
               <button className="btn-icon" onClick={() => setPreviewName(null)} aria-label="Cerrar"><X size={18} /></button>
             </div>
@@ -815,8 +815,7 @@ export default function PayrollView({
               <NominaSheet
                 doctor={previewDoctor}
                 monday={monday}
-                readOnly={Boolean(medico)}
-                turnosEditables
+                totalSoloLectura={Boolean(medico)}
                 onEditConsulta={setEditConsultaId}
                 onDeleteConsulta={handleDeleteConsulta}
                 onAdd={setAdding}
@@ -838,7 +837,7 @@ export default function PayrollView({
       )}
 
       {/* Agregar un registro a un apartado desde la vista previa */}
-      {addName && adding && (!medico || adding === 'turnos') && (
+      {addName && adding && (
         <div className="modal-overlay modal-top" onClick={() => setAdding(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`${AGREGAR_LABELS[adding]} a ${addName}`} onClick={(e) => e.stopPropagation()}>
             {adding === 'turnos' ? (
@@ -855,6 +854,7 @@ export default function PayrollView({
               />
             ) : (
               <ConsultaForm
+                medicoFijo={medico || null}
                 key={`nuevo-${adding}-${addName}`}
                 doctors={doctors}
                 honorarios={honorarios}
@@ -870,10 +870,11 @@ export default function PayrollView({
       )}
 
       {/* Edición de un registro de consulta */}
-      {editConsulta && !medico && (
+      {editConsulta && (
         <div className="modal-overlay modal-top" onClick={() => setEditConsultaId(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`Editar folio ${editConsulta.folio}`} onClick={(e) => e.stopPropagation()}>
             <ConsultaForm
+              medicoFijo={medico || null}
               key={editConsulta.id}
               doctors={doctors}
               honorarios={honorarios}
