@@ -142,6 +142,8 @@ export const buildNominaWorkbook = async (ExcelJS, doctor, monday, logoBuffer = 
   let r = 6;
   const subtotales = [];
   const folioValor = (folio) => (/^\d+$/.test(String(folio)) ? Number(folio) : folio);
+  // Con varios servicios juntos ("CONSULTA GENERAL + SUTURA") el texto se ajusta en la celda
+  const servicioDe = (l) => (l && String(l.servicio).includes(' + ') ? S.servicioW : S.servicio);
 
   for (const sec of SECCIONES) {
     const lineas = doctor.secciones[sec.clave] || [];
@@ -175,13 +177,13 @@ export const buildNominaWorkbook = async (ExcelJS, doctor, monday, logoBuffer = 
         poner(`B${r}`, fecha, S.fecha);
         poner(`C${r}`, folio, S.folio);
         poner(`D${r}:E${r}`, nombre, S.nombre);
-        poner(`F${r}:G${r}`, l ? l.servicio : null, S.servicio);
+        poner(`F${r}:G${r}`, l ? l.servicio : null, servicioDe(l));
         poner(`H${r}:I${r}`, monto, S.honorario);
       } else if (sec.clave === 'corta_estancia') {
         poner(`B${r}`, fecha, S.fecha);
         poner(`C${r}`, folio, S.folio);
         poner(`D${r}:E${r}`, nombre, S.nombre);
-        poner(`F${r}:G${r}`, l ? (l.principal ? 'CE' : l.servicio) : null, S.servicio);
+        poner(`F${r}:G${r}`, l ? l.servicio : null, servicioDe(l));
         poner(`H${r}:I${r}`, monto, S.honorarioCE);
       } else if (sec.clave === 'ingresos') {
         poner(`B${r}`, fecha, S.fecha);

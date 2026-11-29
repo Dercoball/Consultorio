@@ -78,7 +78,7 @@ const seccionDeTipo = (tipo) => {
   return 'ingresos';
 };
 
-/** Renglones de nómina que genera una consulta (el pago principal y cada extra). */
+/** Renglones de nómina de una consulta: uno por apartado, con el pago principal y sus extras juntos. */
 export const lineasDeConsulta = (c) => {
   const seccion = seccionDeTipo(c.tipo);
   const base = { fecha: c.fecha, folio: c.folio, nombre: c.paciente, ref: { tipo: 'consulta', id: c.id } };
@@ -107,14 +107,25 @@ export const lineasDeConsulta = (c) => {
   const dias = Number(c.dias_hospitalizacion) || 0;
   if (dias > 0) {
     // En un ingreso hospitalario son los días después del primero
-    const extra = c.tipo === 'hospitalizacion' ? ` EXTRA` : '';
-    lineas.push({ ...base, seccion: 'ingresos', servicio: `HOSPITALIZACION (${dias} ${dias === 1 ? 'DIA' : 'DIAS'}${extra})`, monto: Number(c.monto_dias_hosp) || 0 });
+    const diasTxt = `${dias} ${dias === 1 ? 'DIA' : 'DIAS'}`;
+    // En un ingreso se junta con HOSPITALIZACION: "HOSPITALIZACION + 2 DIAS EXTRA"
+    const servicio = c.tipo === 'hospitalizacion' ? `${diasTxt} EXTRA` : `HOSPITALIZACION (${diasTxt})`;
+    lineas.push({ ...base, seccion: 'ingresos', servicio, monto: Number(c.monto_dias_hosp) || 0 });
   }
   // Una sola línea en CIRUGIAS por registro
   if (c.programacion_cirugia || montoCirugiaProc > 0) {
     lineas.push({ ...base, seccion: 'cirugias', servicio: 'PROGRAMACION DE CIRUGIA', monto: (Number(c.monto_programacion) || 0) + montoCirugiaProc });
   }
-  return lineas;
+  // Un solo renglón por registro en cada apartado: los servicios se juntan y los honorarios se suman
+  const porSeccion = new Map();
+  for (const l of lineas) {
+    const previa = porSeccion.get(l.seccion);
+    if (!previa) { porSeccion.set(l.seccion, { ...l, servicios: [l.servicio] }); continue; }
+    previa.servicios.push(l.servicio);
+    previa.monto += l.monto;
+    previa.principal = previa.principal || l.principal;
+  }
+  return [...porSeccion.values()].map(({ servicios, ...l }) => ({ ...l, servicio: servicios.join(" + ") }));
 };
 
 export const lineaDeTurno = (t) => {
