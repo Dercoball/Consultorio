@@ -2,8 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass } from 'lucide-react';
 import {
   createConsulta, updateConsulta, fetchDiagnosticos, detectTipo, isConsulta, calcularPago, construirConsulta,
-  procedimientosGuardados, TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
+  TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente,
+  PROC_CIRUGIA, nuevaCirugia,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
@@ -82,7 +83,7 @@ const initialState = (c, today, preset = null) => {
     return {
       folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
       tipoPago: null, montoManual: null, programacion: false, sutura: false, puntos: 1,
-      procedimientos: [], hosp: false, dias: 1,
+      procedimientos: [], hosp: false, dias: 1, diasEstancia: 1,
       ...(preset || {}),
     };
   }
@@ -103,9 +104,12 @@ const initialState = (c, today, preset = null) => {
     programacion: Boolean(c.programacion_cirugia),
     sutura: puntos > 0,
     puntos: puntos || 1,
-    procedimientos: procedimientosGuardados(c).map(p => p.clave),
+    // Se conservan tal cual (con su precio guardado); los antiguos vienen como clave
+    procedimientos: Array.isArray(c.procedimientos) ? c.procedimientos : [],
     hosp: dias > 0,
     dias: dias || 1,
+    // Ingreso hospitalario: días que estuvo = 1 (cubre el ingreso) + días extra pagados
+    diasEstancia: c.tipo === 'hospitalizacion' ? dias + 1 : 1,
   };
 };
 
@@ -139,8 +143,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [puntos, setPuntos] = useState(init.puntos);
   const [procedimientos, setProcedimientos] = useState(init.procedimientos);
   const [procPendiente, setProcPendiente] = useState('');
+  const [cirugiaTipo, setCirugiaTipo] = useState(''); // "Cirugía" en procedimientos: tipo y precio a mano
+  const [cirugiaPrecio, setCirugiaPrecio] = useState('');
   const [hosp, setHosp] = useState(init.hosp);
   const [dias, setDias] = useState(init.dias);
+  const [diasEstancia, setDiasEstancia] = useState(init.diasEstancia);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [folioSugerido, setFolioSugerido] = useState(() => (isEdit ? '' : nextFolio(localStorage.getItem(LAST_FOLIO_KEY))));
@@ -157,6 +164,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const montoRef = useRef(null);
   const puntosRef = useRef(null);
   const procRef = useRef(null);
+  const cirugiaTipoRef = useRef(null);
+  const cirugiaPrecioRef = useRef(null);
   const diasRef = useRef(null);
 
   // Diagnósticos ya usados, para sugerirlos al escribir
@@ -186,7 +195,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     puntos: sutura ? puntos : 0,
     baseManual: montoManual,
     procedimientos,
-    diasHosp: hosp ? dias : 0,
+    // Ingreso hospitalario: cada día después del primero se paga aparte ($150 en el tabulador)
+    diasHosp: tipo === 'hospitalizacion' ? diasEstancia - 1 : (hosp ? dias : 0),
   };
   const pago = calcularPago(params);
   const monto = montoManual ?? String(pago.baseSugerida);
@@ -235,8 +245,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setSutura(false);
     setPuntos(1);
     setProcedimientos([]);
+    setProcPendiente('');
+    setCirugiaTipo('');
+    setCirugiaPrecio('');
     setHosp(false);
     setDias(1);
+    setDiasEstancia(1);
+    setDiasEstancia(1);
     setError('');
   };
 
@@ -246,12 +261,30 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setMontoManual(null);
   };
 
+  const esCirugiaPendiente = procPendiente === PROC_CIRUGIA;
   const addProcedimiento = () => {
     if (!procPendiente) return;
-    setProcedimientos(list => [...list, procPendiente]);
+    if (esCirugiaPendiente) {
+      if (!cirugiaTipo.trim()) { setError('Escribe el tipo de cirugía.'); cirugiaTipoRef.current?.focus(); return; }
+      if (cirugiaPrecio === '' || Number.isNaN(Number(cirugiaPrecio)) || Number(cirugiaPrecio) < 0) {
+        setError('Escribe el precio de la cirugía.'); cirugiaPrecioRef.current?.focus(); return;
+      }
+      setProcedimientos(list => [...list, nuevaCirugia(cirugiaTipo, cirugiaPrecio)]);
+      setCirugiaTipo('');
+      setCirugiaPrecio('');
+      setError('');
+    } else {
+      setProcedimientos(list => [...list, procPendiente]);
+    }
     setProcPendiente('');
   };
   const removeProcedimiento = (index) => setProcedimientos(list => list.filter((_, i) => i !== index));
+  // Precio de un procedimiento ya agregado, a mano (vacío = el del tabulador)
+  const changePrecioProc = (index, value) => setProcedimientos(list => list.map((p, i) => {
+    if (i !== index) return p;
+    const o = typeof p === 'string' ? { clave: p } : p;
+    return { ...o, monto: value };
+  }));
 
   const save = async (estado = 'terminado') => {
     if (saving) return;
@@ -348,7 +381,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       else if (alt && key === 'c') { e.preventDefault(); setProgramacion(v => !v); }
       else if (alt && key === 's') { e.preventDefault(); toggle(setSutura, !sutura, puntosRef); }
       else if (alt && key === 'p') { e.preventDefault(); procRef.current?.focus(); }
-      else if (alt && key === 'h') { e.preventDefault(); toggle(setHosp, !hosp, diasRef); }
+      else if (alt && key === 'h') { e.preventDefault(); if (tipo === 'hospitalizacion') diasRef.current?.focus(); else toggle(setHosp, !hosp, diasRef); }
       else if (alt && key === 'f') { e.preventDefault(); toggleSinFolio(); }
       else if (alt && key === 'e') { e.preventDefault(); save('pendiente'); }
       else if (e.key === 'F2') { e.preventDefault(); focusFolio(); }
@@ -374,7 +407,15 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const handleFormKeyDown = (e) => {
     if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.target.tagName === 'BUTTON') return;
     e.preventDefault();
-    if (e.target === procRef.current) { addProcedimiento(); return; } // Enter en el selector agrega el procedimiento
+    // Enter en el selector agrega el procedimiento; con "Cirugía" pasa al tipo, luego al precio y agrega
+    if (e.target === procRef.current) {
+      if (esCirugiaPendiente) cirugiaTipoRef.current?.focus();
+      else addProcedimiento();
+      return;
+    }
+    if (e.target === cirugiaTipoRef.current) { cirugiaPrecioRef.current?.focus(); return; }
+    if (e.target === cirugiaPrecioRef.current) { addProcedimiento(); procRef.current?.focus(); return; }
+    if (e.target.dataset?.precioProc !== undefined) return; // precio de un procedimiento agregado: no guarda
     if (e.target === folioRef.current && !folio.trim() && folioSugerido) setFolio(folioSugerido);
     if (e.target === medicoRef.current && doctor) setDoctorText(doctor.full_name);
     const i = order.findIndex(r => r.current === e.target || r.current?.contains(e.target));
@@ -569,35 +610,63 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
               )}
             </span>
 
-            <span className="check-group">
-              <label className="check" title="Alt+H">
-                <input type="checkbox" checked={hosp} onChange={(e) => toggle(setHosp, e.target.checked, diasRef)} aria-keyshortcuts="Alt+H" />
-                Hospitalización por día
-              </label>
-              {hosp && (
-                <>
-                  <select ref={diasRef} className="form-select sm num puntos-select" value={dias} onChange={(e) => setDias(Number(e.target.value))} aria-label="Días de hospitalización">
-                    {Array.from({ length: MAX_DIAS_HOSP }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? 'día' : 'días'}</option>)}
-                  </select>
-                  <span className="muted num">{money(pago.montoDiasHosp)}</span>
-                </>
-              )}
-            </span>
+            {tipo === 'hospitalizacion' ? (
+              // Ingreso hospitalario: el primer día lo cubre el ingreso; cada día extra se paga aparte
+              <span className="check-group">
+                <label className="check" htmlFor="cap-dias-estancia" title="Alt+H">Días que estuvo</label>
+                <select id="cap-dias-estancia" ref={diasRef} className="form-select sm num puntos-select" value={diasEstancia}
+                  onChange={(e) => setDiasEstancia(Number(e.target.value))} aria-keyshortcuts="Alt+H">
+                  {Array.from({ length: MAX_DIAS_HOSP + 1 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? 'día' : 'días'}</option>)}
+                </select>
+                <span className="muted num">
+                  {diasEstancia > 1
+                    ? `${diasEstancia - 1} ${diasEstancia - 1 === 1 ? 'día extra' : 'días extra'} × ${money(honorarios?.dia_hospitalizacion)} = ${money(pago.montoDiasHosp)}`
+                    : 'sin días extra'}
+                </span>
+              </span>
+            ) : (
+              <span className="check-group">
+                <label className="check" title="Alt+H">
+                  <input type="checkbox" checked={hosp} onChange={(e) => toggle(setHosp, e.target.checked, diasRef)} aria-keyshortcuts="Alt+H" />
+                  Hospitalización por día
+                </label>
+                {hosp && (
+                  <>
+                    <select ref={diasRef} className="form-select sm num puntos-select" value={dias} onChange={(e) => setDias(Number(e.target.value))} aria-label="Días de hospitalización">
+                      {Array.from({ length: MAX_DIAS_HOSP }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n} {n === 1 ? 'día' : 'días'}</option>)}
+                    </select>
+                    <span className="muted num">{money(pago.montoDiasHosp)}</span>
+                  </>
+                )}
+              </span>
+            )}
 
             <span className="check-group proc-group">
               <select ref={procRef} className="form-select sm" value={procPendiente}
                 onChange={(e) => setProcPendiente(e.target.value)}
                 aria-label="Procedimiento" aria-keyshortcuts="Alt+P" title="Alt+P, Enter para agregar">
                 <option value="">Procedimiento…</option>
+                <option value={PROC_CIRUGIA}>Cirugía (escribe el tipo y el precio)</option>
                 {PROCEDIMIENTOS.map(p => (
                   <option key={p.clave} value={p.clave}>{p.nombre}, {money(honorarios?.[procKey(p.clave)] ?? p.monto)}</option>
                 ))}
               </select>
+              {esCirugiaPendiente && (
+                <>
+                  <input ref={cirugiaTipoRef} className="form-input sm cirugia-tipo" value={cirugiaTipo}
+                    onChange={(e) => setCirugiaTipo(e.target.value)} placeholder="Tipo de cirugía" aria-label="Tipo de cirugía" autoFocus />
+                  <span className="total-input-wrap cirugia-precio">
+                    <span className="total-currency" aria-hidden="true">$</span>
+                    <input ref={cirugiaPrecioRef} type="number" min="0" step="0.01" inputMode="decimal" className="form-input sm num"
+                      value={cirugiaPrecio} onChange={(e) => setCirugiaPrecio(e.target.value)} placeholder="Precio" aria-label="Precio de la cirugía" />
+                  </span>
+                </>
+              )}
               <button type="button" className="btn" onClick={addProcedimiento} disabled={!procPendiente}>Agregar</button>
             </span>
           </div>
 
-          {hosp && (
+          {hosp && tipo !== 'hospitalizacion' && (
             <p className="form-hint rule-note">
               Solo si el ingreso lo captó el médico de guardia. No aplica a pacientes de médicos externos, del Dr. López Victoria ni a pacientes quirúrgicos.
             </p>
@@ -607,7 +676,14 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             <ul className="proc-list" aria-label="Procedimientos agregados">
               {pago.procedimientosDetalle.map((p, i) => (
                 <li key={`${p.clave}-${i}`}>
-                  {p.nombre} <span className="num muted">{money(p.monto)}</span>
+                  {p.nombre}
+                  <span className="proc-precio">
+                    <span aria-hidden="true">$</span>
+                    <input type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
+                      value={typeof procedimientos[i] === 'object' && procedimientos[i].monto !== undefined ? procedimientos[i].monto : p.monto}
+                      onChange={(e) => changePrecioProc(i, e.target.value)} onFocus={(e) => e.target.select()}
+                      aria-label={`Precio de ${p.nombre}`} title="Precio; se puede cambiar" />
+                  </span>
                   <button type="button" className="chip-remove" onClick={() => removeProcedimiento(i)} aria-label={`Quitar ${p.nombre}`}>
                     <X size={13} />
                   </button>

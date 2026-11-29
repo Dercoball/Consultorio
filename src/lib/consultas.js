@@ -97,6 +97,14 @@ export const PROCEDIMIENTOS = [
 export const procKey = (clave) => `proc_${clave}`;
 export const procedimientoNombre = (clave) => PROCEDIMIENTOS.find(p => p.clave === clave)?.nombre || clave;
 
+/** Cirugía como procedimiento: no viene en el tabulador; se escribe el tipo y el precio. */
+export const PROC_CIRUGIA = 'cirugia';
+export const nuevaCirugia = (tipoCirugia, monto) => {
+  const t = String(tipoCirugia || '').trim();
+  return { clave: PROC_CIRUGIA, tipo: t, nombre: `Cirugía: ${t}`, monto: Number(monto) || 0 };
+};
+export const esCirugiaProc = (p) => p?.clave === PROC_CIRUGIA;
+
 /**
  * Turnos de guardia, como en la nómina: TURNO (quién) y GUARDIA (cuál).
  */
@@ -176,7 +184,8 @@ export const DEFAULT_FEES = {
 /**
  * Calcula el pago al médico por un registro.
  * baseManual: monto escrito a mano para el tipo de pago (null = el del tabulador).
- * procedimientos: lista de claves (se permiten repetidas).
+ * procedimientos: lista de claves (se permiten repetidas) u objetos
+ * {clave, nombre?, tipo?, monto?}; si traen monto, ese precio manda sobre el tabulador.
  */
 export const calcularPago = ({ tipo, fees, programacion = false, puntos = 0, baseManual = null, procedimientos = [], diasHosp = 0 }) => {
   const n = Math.max(0, Math.min(MAX_PUNTOS_SUTURA, Number(puntos) || 0));
@@ -186,11 +195,15 @@ export const calcularPago = ({ tipo, fees, programacion = false, puntos = 0, bas
   const base = baseManual !== null && baseManual !== undefined && baseManual !== '' ? Number(baseManual) : baseSugerida;
   const montoProgramacion = programacion ? (Number(fees?.programacion_cirugia) || 0) : 0;
   const montoSutura = n * (Number(fees?.punto_sutura) || 0);
-  const procedimientosDetalle = procedimientos.map(clave => ({
-    clave,
-    nombre: procedimientoNombre(clave),
-    monto: Number(fees?.[procKey(clave)]) || 0,
-  }));
+  const procedimientosDetalle = procedimientos.map(p => {
+    const o = typeof p === 'string' ? { clave: p } : p;
+    const conMonto = o.monto !== undefined && o.monto !== null && o.monto !== '';
+    return {
+      ...o,
+      nombre: o.nombre || procedimientoNombre(o.clave),
+      monto: conMonto ? Number(o.monto) || 0 : Number(fees?.[procKey(o.clave)]) || 0,
+    };
+  });
   const montoProcedimientos = procedimientosDetalle.reduce((s, p) => s + p.monto, 0);
   const montoDiasHosp = d * (Number(fees?.dia_hospitalizacion) || 0);
   return {
@@ -254,7 +267,9 @@ const TIPOS_CIRUGIA = ['cirugia_programada', 'ayudantia'];
 export const observacionesDe = (c) => {
   const parts = [];
   const dias = Number(c.dias_hospitalizacion) || 0;
-  if (dias > 0) parts.push(`HOSPITALIZACION ${dias} ${dias === 1 ? 'DIA' : 'DIAS'}`);
+  // En un ingreso hospitalario se anota la estancia completa (primer día + días extra)
+  const estancia = c.tipo === 'hospitalizacion' && dias > 0 ? dias + 1 : dias;
+  if (estancia > 0) parts.push(`HOSPITALIZACION ${estancia} ${estancia === 1 ? 'DIA' : 'DIAS'}`);
   else if (TIPOS_HOSPITALIZADO.includes(c.tipo)) parts.push('HOSPITALIZACION');
   if (TIPOS_CIRUGIA.includes(c.tipo) || c.programacion_cirugia) parts.push('CIRUGIA');
   const procs = procedimientosGuardados(c).map(p => mayusculas(p.nombre));

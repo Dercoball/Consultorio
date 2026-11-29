@@ -7,7 +7,7 @@
 // ================================================================
 import {
   TIPOS_PAGO, SERVICIO_NOMINA, isConsulta, totalDe, procedimientosGuardados,
-  turnoInfo, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio,
+  turnoInfo, guardiaDeTurno, turnoDescripcion, rolDeTurno, rolNombre, esPendiente, PUNTOS_SIN_CONSULTA, compararFechaFolio, esCirugiaProc,
 } from './consultas';
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -97,13 +97,19 @@ export const lineasDeConsulta = (c) => {
   }
   const procs = procedimientosGuardados(c);
   if (procs.length) {
-    for (const p of procs) lineas.push({ ...base, seccion, servicio: p.nombre.toUpperCase(), monto: Number(p.monto) || 0 });
+    for (const p of procs) {
+      // La cirugía va al apartado CIRUGIAS con su tipo como servicio
+      if (esCirugiaProc(p)) lineas.push({ ...base, seccion: 'cirugias', servicio: String(p.tipo || 'CIRUGIA').toUpperCase(), monto: Number(p.monto) || 0 });
+      else lineas.push({ ...base, seccion, servicio: p.nombre.toUpperCase(), monto: Number(p.monto) || 0 });
+    }
   } else if (Number(c.monto_procedimiento) > 0) {
     lineas.push({ ...base, seccion, servicio: 'PROCEDIMIENTOS', monto: Number(c.monto_procedimiento) || 0 });
   }
   const dias = Number(c.dias_hospitalizacion) || 0;
   if (dias > 0) {
-    lineas.push({ ...base, seccion: 'ingresos', servicio: `HOSPITALIZACION (${dias} ${dias === 1 ? 'DIA' : 'DIAS'})`, monto: Number(c.monto_dias_hosp) || 0 });
+    // En un ingreso hospitalario son los días después del primero
+    const extra = c.tipo === 'hospitalizacion' ? ` EXTRA` : '';
+    lineas.push({ ...base, seccion: 'ingresos', servicio: `HOSPITALIZACION (${dias} ${dias === 1 ? 'DIA' : 'DIAS'}${extra})`, monto: Number(c.monto_dias_hosp) || 0 });
   }
   if (c.programacion_cirugia) {
     lineas.push({ ...base, seccion: 'cirugias', servicio: 'PROGRAMACION DE CIRUGIA', monto: Number(c.monto_programacion) || 0 });

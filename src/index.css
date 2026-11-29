@@ -1522,6 +1522,26 @@ kbd {
   color: var(--ink-2);
 }
 .chip-remove:hover { background: var(--red-wash); color: var(--red); }
+.proc-group .cirugia-tipo { width: 220px; }
+.proc-group .cirugia-precio { width: 120px; }
+.proc-group .cirugia-precio .total-currency { font-size: var(--fs-sm); left: 9px; }
+.proc-group .cirugia-precio .form-input { padding-left: 20px; width: 100%; }
+.proc-precio {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-2);
+}
+.proc-precio input {
+  width: 78px;
+  padding: 2px 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 2px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+}
+.proc-precio input:focus { outline: 2px solid var(--brand); outline-offset: 0; }
 
 /* Formulario de turnos */
 .turno-form { margin-bottom: 20px; border-top: 4px solid var(--brand); }
