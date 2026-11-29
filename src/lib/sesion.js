@@ -27,7 +27,8 @@ export const tabsDe = (user) => TABS_POR_ROL[user?.rol] || [];
  * antes de usar la app con datos reales.
  */
 export const LOGIN_SIN_CONTRASENA = true;
-export const CONTRASENA_DEMO = '123456';
+// Viene del .env (VITE_CLAVE_LOGIN), no del código; sin ella se usa la de pruebas locales
+export const CONTRASENA_DEMO = import.meta.env.VITE_CLAVE_LOGIN || '123456';
 
 /** Las cuentas se crean como usuario@elrosario.local; se puede entrar solo con el usuario. */
 export const DOMINIO_USUARIOS = 'elrosario.local';
