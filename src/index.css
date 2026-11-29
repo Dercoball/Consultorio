@@ -2233,3 +2233,9 @@ kbd {
   .form-select option:checked { font-weight: 700; color: var(--pen); }
   .form-select option:disabled { cursor: default; background: none; box-shadow: none; }
 }
+
+/* Hoja diaria: registros quitados de la hoja (siguen en la nómina) */
+.hoja-quitados { margin-top: 16px; display: grid; gap: 6px; }
+.hoja-quitados ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.hoja-quitados li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
+.hoja-quitados li .btn { margin-left: auto; }

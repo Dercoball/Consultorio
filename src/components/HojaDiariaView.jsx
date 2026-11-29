@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, ChevronRight, Printer, Eye, Pencil, Trash2, X, Download } from 'lucide-react';
-import { fetchConsultas, deleteConsulta, observacionesDe, esSinFolio, VISITA_LABELS } from '../lib/consultas';
+import { ChevronLeft, ChevronRight, Printer, Eye, EyeOff, Pencil, Trash2, X, Download, Undo2 } from 'lucide-react';
+import { fetchConsultas, deleteConsulta, updateConsulta, observacionesDe, esSinFolio, enHoja, VISITA_LABELS } from '../lib/consultas';
 import { toISODate, addDays, mondayOf, weekRange, weekLabel, ddmmyy } from '../lib/payroll';
 import { downloadHojaExcel, ordenarHoja, SEXO_HOJA } from '../lib/hoja';
 import ConsultaForm from './ConsultaForm';
@@ -16,8 +16,9 @@ const conteo = (rows) => {
  * DIAGNOSTICOS, PRIMERA VEZ, SUBSECUENTE y OBSERVACIONES. Solo aparecen los
  * días con registros; el primer renglón de cada día lleva una línea más marcada.
  */
-function HojaTabla({ rows, medico, onEdit, onDelete }) {
+function HojaTabla({ rows, medico, onEdit, onDelete, onQuitar }) {
   const lista = ordenarHoja(rows);
+  const acciones = Boolean(onEdit || onQuitar);
   return (
     <div className="table-scroll">
       <table className="data-table stack hoja-table">
@@ -33,7 +34,7 @@ function HojaTabla({ rows, medico, onEdit, onDelete }) {
             <th className="center">Primera vez</th>
             <th className="center">Subsecuente</th>
             <th>Observaciones</th>
-            {onEdit && <th className="no-print"><span className="sr-only">Acciones</span></th>}
+            {acciones && <th className="no-print"><span className="sr-only">Acciones</span></th>}
           </tr>
         </thead>
         <tbody>
@@ -53,11 +54,15 @@ function HojaTabla({ rows, medico, onEdit, onDelete }) {
                 <td className="shrink center hoja-x" data-label="Subsecuente">{c.visita === 'subsecuente' ? 'X' : ''}</td>
                 <td className="hoja-visita-movil" data-label="Visita">{VISITA_LABELS[c.visita] || ''}</td>
                 <td className="hoja-obs" data-label={obs ? 'Observaciones' : undefined}>{obs}</td>
-                {onEdit && (
+                {acciones && (
                   <td className="shrink right st-end no-print">
                     <div className="cell-actions">
-                      <button className="btn-icon" onClick={() => onEdit(c)} aria-label={`Editar folio ${c.folio}`} title="Editar"><Pencil size={15} /></button>
-                      <button className="btn-icon danger" onClick={() => onDelete(c)} aria-label={`Eliminar folio ${c.folio}`} title="Eliminar"><Trash2 size={15} /></button>
+                      {onQuitar && (
+                        <button className="btn-icon" onClick={() => onQuitar(c)} aria-label={`Quitar folio ${c.folio} de la hoja diaria`}
+                          title="Quitar de la hoja diaria (sigue en la nómina)"><EyeOff size={15} /></button>
+                      )}
+                      {onEdit && <button className="btn-icon" onClick={() => onEdit(c)} aria-label={`Editar folio ${c.folio}`} title="Editar"><Pencil size={15} /></button>}
+                      {onDelete && <button className="btn-icon danger" onClick={() => onDelete(c)} aria-label={`Eliminar folio ${c.folio}`} title="Eliminar (también sale de la nómina)"><Trash2 size={15} /></button>}
                     </div>
                   </td>
                 )}
@@ -110,7 +115,19 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
     ...consultas.map(c => c.doctor_name),
     ...doctors.filter(d => d.is_active !== false).map(d => d.full_name),
   ])].sort((a, b) => a.localeCompare(b, 'es'));
-  const rows = medico ? consultas.filter(c => c.doctor_name === medico) : consultas;
+  const delMedico = medico ? consultas.filter(c => c.doctor_name === medico) : consultas;
+  // Los quitados de la hoja no salen en la vista, la impresión ni el Excel, pero siguen en la nómina
+  const rows = delMedico.filter(enHoja);
+  const quitados = delMedico.filter(c => !enHoja(c));
+
+  const cambiarEnHoja = async (c, valor) => {
+    const res = await updateConsulta(c.id, { en_hoja: valor });
+    if (res.success) {
+      onNotify?.(valor ? `Folio ${c.folio} regresó a la hoja diaria.` : `Folio ${c.folio} quitado de la hoja diaria; sigue en la nómina.`);
+      load();
+    } else onNotify?.(res.error || 'No se pudo cambiar.', 'error');
+  };
+  const quitar = (c) => cambiarEnHoja(c, false);
 
   const handleDelete = async (c) => {
     if (!window.confirm(`¿Eliminar el folio ${c.folio} de ${c.paciente}? También sale de la nómina.`)) return;
@@ -190,9 +207,29 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
             {medicoSesion ? 'Aquí aparecen los folios que recepción te asigne, ordenados por fecha.' : 'Los registros de Captura aparecen aquí, ordenados por fecha.'}
           </div>
         ) : (
-          <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={handleDelete} />
+          <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={puedeEditar ? handleDelete : null} onQuitar={quitar} />
         )}
       </section>
+
+      {quitados.length > 0 && (
+        <section className="panel no-print hoja-quitados">
+          <h3 className="section-title">Quitados de la hoja diaria ({quitados.length})</h3>
+          <p className="muted">No salen en la hoja ni en el Excel, pero se siguen pagando en la nómina.</p>
+          <ul>
+            {ordenarHoja(quitados).map(c => (
+              <li key={c.id}>
+                <span className="num">{ddmmyy(c.fecha)}</span>
+                <span className={`num ${esSinFolio(c.folio) ? 'sin-folio' : ''}`}>{c.folio}</span>
+                <span className="hoja-mayus">{c.paciente}</span>
+                {!medico && <span className="muted">{c.doctor_name}</span>}
+                <button type="button" className="btn btn-sm" onClick={() => cambiarEnHoja(c, true)}>
+                  <Undo2 size={14} /> Regresar a la hoja
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Vista previa con el formato de hoja */}
       {preview && (
@@ -220,7 +257,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
                 </div>
                 {rows.length === 0
                   ? <p className="muted">Sin registros.</p>
-                  : <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={handleDelete} />}
+                  : <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={puedeEditar ? handleDelete : null} onQuitar={quitar} />}
               </div>
             </div>
             <div className="modal-footer no-print">

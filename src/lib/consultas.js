@@ -331,6 +331,9 @@ export const observacionesDe = (c) => {
   return parts.join(', ');
 };
 
+/** El registro sale en la hoja diaria (se puede quitar de ella sin sacarlo de la nómina). */
+export const enHoja = (c) => c?.en_hoja !== false;
+
 /** Un registro queda pendiente mientras el paciente no se ha ido (aún no se sabe si fue corta estancia u hospitalización). */
 export const esPendiente = (c) => c?.estado === 'pendiente';
 
