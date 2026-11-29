@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass } from 'lucide-react';
 import {
-  createConsulta, updateConsulta, fetchDiagnosticos, detectTipo, isConsulta, calcularPago, construirConsulta,
+  createConsulta, updateConsulta, fetchDiagnosticos, partesDiagnostico, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
 } from '../lib/consultas';
@@ -355,8 +355,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
 
-    if (datos.diagnostico && !diagnosticosPrevios.includes(datos.diagnostico)) {
-      setDiagnosticosPrevios(lista => [datos.diagnostico, ...lista]);
+    // Los diagnósticos nuevos se sugieren desde ya (en la base los guarda el trigger)
+    const nuevos = partesDiagnostico(datos.diagnostico).filter(d => !diagnosticosPrevios.includes(d));
+    if (nuevos.length) {
+      setDiagnosticosPrevios(lista => [...nuevos, ...lista]);
     }
     const folioTexto = esSinFolio(datos.folio) ? 'Registro sin folio' : `Folio ${datos.folio}`;
     if (isEdit) {

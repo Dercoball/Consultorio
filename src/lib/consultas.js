@@ -439,9 +439,32 @@ export const fetchConsultas = async (desde, hasta) => {
 };
 
 /** Diagnósticos ya capturados (los más usados primero), para sugerirlos al escribir. */
+/** Separa "A + B" en diagnósticos sueltos, limpios y en mayúsculas (igual que la base). */
+export const partesDiagnostico = (texto) => [...new Set(String(texto || '').split('+')
+  .map(p => p.trim().replace(/\s+/g, ' ').toUpperCase()).filter(Boolean))];
+
+/**
+ * Diagnósticos para autocompletar, los más usados primero. Con Supabase salen de la
+ * tabla diagnosticos (base de conocimiento compartida que se llena sola al guardar);
+ * si aún no existe, de las consultas capturadas.
+ */
 export const fetchDiagnosticos = async () => {
-  let lista = [];
   const client = getClient();
+  if (client) {
+    try {
+      const { data, error } = await client
+        .from('diagnosticos')
+        .select('nombre')
+        .order('usos', { ascending: false })
+        .order('nombre', { ascending: true })
+        .limit(2000);
+      if (!error && data) return data.map(r => r.nombre);
+      console.warn('No se pudo leer la tabla de diagnósticos:', error?.message);
+    } catch (e) {
+      console.warn('No se pudo leer la tabla de diagnósticos:', e);
+    }
+  }
+  let lista = [];
   if (client) {
     try {
       const { data, error } = await client
@@ -458,11 +481,8 @@ export const fetchDiagnosticos = async () => {
     lista = readDemo().map(c => c.diagnostico).filter(Boolean);
   }
   const conteo = new Map();
-  for (const d of lista) {
-    const k = String(d).trim().toUpperCase();
-    if (k) conteo.set(k, (conteo.get(k) || 0) + 1);
-  }
-  return [...conteo.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([k]) => k).slice(0, 300);
+  for (const d of lista) for (const k of partesDiagnostico(d)) conteo.set(k, (conteo.get(k) || 0) + 1);
+  return [...conteo.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es')).map(([k]) => k).slice(0, 2000);
 };
 
 /** Todos los registros pendientes, de cualquier fecha (los más antiguos primero). */
