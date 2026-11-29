@@ -199,7 +199,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   }, [isEdit]);
 
   useEffect(() => {
-    if (autoFocus) setTimeout(() => { folioRef.current?.focus(); folioRef.current?.select(); }, 0);
+    // En pantallas táctiles no se enfoca solo: en iPhone abriría el teclado tapando el formulario
+    const tactil = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    if (autoFocus && !tactil) setTimeout(() => { folioRef.current?.focus(); folioRef.current?.select(); }, 0);
   }, [autoFocus, editing?.id]);
 
   const tipoHora = detectTipo(hora);

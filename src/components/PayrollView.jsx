@@ -87,11 +87,11 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
               value={doctorText} onChange={setDoctorText}
               options={activeDoctors.map(d => ({ value: d.full_name, hint: d.specialty }))}
               onBlur={() => { if (doctor) setDoctorText(doctor.full_name); }}
-              placeholder="Escribe parte del nombre" autoFocus={!editing} />
+              placeholder="Escribe parte del nombre" autoFocus={!editing && !window.matchMedia?.("(pointer: coarse)").matches} />
           )}
         </div>
         <fieldset className="turno-rol">
-          <legend className="form-label">Médico</legend>
+          <legend className="form-label">Puesto</legend>
           <div className="radio-row">
             {ROLES_TURNO.map(r => (
               <label key={r.clave} className="radio">

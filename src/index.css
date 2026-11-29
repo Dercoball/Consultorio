@@ -2239,3 +2239,50 @@ kbd {
 .hoja-quitados ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
 .hoja-quitados li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 0; border-top: 1px solid var(--line); }
 .hoja-quitados li .btn { margin-left: auto; }
+
+/* ================================================================
+   Auditoría móvil (iPhone 16 Plus, 430 × 932)
+   ================================================================ */
+
+/* Safari no agranda el texto al girar el teléfono */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* Con un modal abierto la página de atrás no se mueve (en iPhone se deslizaba) */
+body:has(.modal-overlay) { overflow: hidden; }
+.modal-overlay { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+
+@media (max-width: 600px), (pointer: coarse) {
+  /* Menos de 16 px hace que iPhone acerque la pantalla al tocar el campo */
+  .form-input, .form-input.sm, .form-select, .form-select.sm, textarea,
+  .proc-precio input, .combo-input { font-size: 16px; }
+
+  /* Precios escritos a mano (programación, procedimientos, OTRO): tamaño de dedo */
+  .proc-precio input { height: 40px; width: 104px; padding: 0 8px; }
+  .proc-list li { padding-block: 6px; }
+  .chip-remove { width: 36px; height: 36px; }
+}
+
+@media (max-width: 600px) {
+  /* Procedimiento OTRO: lista arriba; nombre a todo lo ancho; precio y Agregar abajo */
+  .capture-extras .proc-group { flex-wrap: wrap; row-gap: 8px; }
+  .capture-extras .proc-group .form-select { flex: 1 1 60%; }
+  .capture-extras .proc-group .otro-nombre { order: 1; flex: 1 1 100%; width: auto; height: 40px; }
+  .capture-extras .proc-group .proc-precio { order: 2; flex: 1 1 auto; }
+  .capture-extras .proc-group .proc-precio input { width: 100%; }
+  .capture-extras .proc-group:has(.otro-nombre) .btn { order: 3; }
+
+  /* Programación de cirugía: lista de cirugías a todo lo ancho y el precio debajo */
+  .check-group:has(.cirugia-select) { flex-wrap: wrap; row-gap: 8px; width: 100%; }
+  .check-group .cirugia-select { flex: 1 1 100%; max-width: none; }
+
+  /* Modales a pantalla completa: título y botones siempre a la vista */
+  .modal { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+  .modal-body { flex: 1; }
+  .modal-header { position: sticky; top: 0; z-index: 3; background: var(--sheet); }
+  .modal-footer { position: sticky; bottom: 0; z-index: 3; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .modal-footer .btn { flex: 1; justify-content: center; }
+
+  /* Formulario de edición: Guardar a todo lo ancho, Cancelar y Pendiente debajo */
+  .edit-modal .capture-submit { flex-wrap: wrap; }
+  .edit-modal .capture-submit .btn-primary { order: -1; flex: 1 1 100%; }
+}
