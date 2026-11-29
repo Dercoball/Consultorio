@@ -148,8 +148,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [programacion, setProgramacion] = useState(init.programacion);
   const [programacionMonto, setProgramacionMonto] = useState(init.programacionMonto); // cada cirugía programada cobra distinto
   const [cirugiaProgramada, setCirugiaProgramada] = useState(init.cirugiaProgramada); // del catálogo del tabulador; llena el precio
-  // "Otro": cirugía que no está en el catálogo; se escribe el nombre y el precio a mano
-  const [cirugiaOtra, setCirugiaOtra] = useState(() => Boolean(init.cirugiaProgramada) && !CIRUGIAS_PROGRAMADAS.some(x => x.nombre === init.cirugiaProgramada));
+  // "Otro": cirugía que no está en el catálogo; solo se escribe el precio
+  const [cirugiaOtra, setCirugiaOtra] = useState(() => init.programacion && !CIRUGIAS_PROGRAMADAS.some(x => x.nombre === init.cirugiaProgramada));
   const otraRef = useRef(null);
   const [sutura, setSutura] = useState(init.sutura);
   const [puntos, setPuntos] = useState(init.puntos);
@@ -298,8 +298,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
     if (!sexo) { setError('Marca el sexo del paciente: M masculino o F femenino.'); focusSexo(); return; }
-    if (programacion && cirugiaOtra && !cirugiaProgramada.trim()) { setError('Escribe qué cirugía fue (opción OTRO).'); otraRef.current?.focus(); return; }
-    if (programacion && cirugiaOtra && (programacionMonto === null || programacionMonto === '')) { setError('Escribe el precio de la cirugía programada.'); otraRef.current?.focus(); return; }
+    if (programacion && cirugiaOtra && (programacionMonto === null || programacionMonto === '')) { setError('Escribe el precio de la cirugía programada (opción OTRO).'); otraRef.current?.focus(); return; }
     if (!edad.trim()) { setError('Escribe la edad del paciente: años, o meses con M (por ejemplo 3M).'); edadRef.current?.focus(); return; }
     if (!validAmount(monto)) {
       setError(Number(monto) < 0
@@ -596,7 +595,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
                     onChange={(e) => {
                       const nombre = e.target.value;
                       if (nombre === OTRA_CIRUGIA) {
-                        // Otra: nombre y precio a mano
+                        // Otro: solo el precio, a mano
                         setCirugiaOtra(true);
                         setCirugiaProgramada('');
                         setProgramacionMonto('');
@@ -613,14 +612,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
                     {CIRUGIAS_PROGRAMADAS.map(x => <option key={x.nombre} value={x.nombre}>{x.nombre}, {money(x.monto)}</option>)}
                     <option value={OTRA_CIRUGIA}>OTRO (no está en la lista)</option>
                   </select>
-                  {cirugiaOtra && (
-                    <input ref={otraRef} className="form-input sm cirugia-otra" value={cirugiaProgramada} data-precio-proc=""
-                      onChange={(e) => setCirugiaProgramada(e.target.value.toUpperCase())}
-                      placeholder="¿Qué cirugía?" aria-label="Nombre de la cirugía" />
-                  )}
                   <span className="proc-precio">
                     <span aria-hidden="true">$</span>
-                    <input type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
+                    <input ref={otraRef} type="number" min="0" step="0.01" inputMode="decimal" className="num" data-precio-proc=""
                       value={programacionMonto ?? String(pago.montoProgramacion)}
                       onChange={(e) => setProgramacionMonto(e.target.value)} onFocus={(e) => e.target.select()}
                       aria-label="Precio de la programación de cirugía" title="Precio de esta cirugía programada; se puede cambiar" />

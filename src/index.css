@@ -1494,7 +1494,6 @@ kbd {
 
 .proc-group .form-select { max-width: 320px; }
 .check-group .cirugia-select { max-width: 280px; }
-.check-group .cirugia-otra { width: 200px; }
 .proc-list {
   list-style: none;
   display: flex;
