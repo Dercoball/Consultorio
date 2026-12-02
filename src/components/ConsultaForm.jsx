@@ -8,6 +8,8 @@ import {
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
+import DictadoButton from './DictadoButton';
+import { interpretarDictado } from '../lib/dictado';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
 const PROC_OTRO = 'otro'; // procedimiento que no está en la lista: solo se escribe el precio
@@ -301,6 +303,27 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setProcedimientos(list => [...list, procPendiente]);
     setProcPendiente('');
   };
+  // Dictado por voz: llena solo los campos que se reconocieron; nada se guarda sin revisar
+  const aplicarDictado = (texto) => {
+    const d = interpretarDictado(texto, { diagnosticos: diagnosticosPrevios });
+    const llenos = [];
+    if (d.folio) { setFolio(d.folio); llenos.push('folio'); }
+    if (d.paciente) { setPaciente(d.paciente); llenos.push('paciente'); }
+    if (d.medico && !medicoFijo) {
+      const doc = resolveDoctor(d.medico, activeDoctors);
+      setDoctorText(doc ? doc.full_name : d.medico);
+      llenos.push(doc ? 'médico' : 'médico (revísalo)');
+    }
+    if (d.sexo) { setSexo(d.sexo); llenos.push('sexo'); }
+    if (d.edad) { setEdad(d.edad); llenos.push('edad'); }
+    if (d.diagnostico) { setDiagnostico(d.diagnostico); llenos.push('diagnóstico'); }
+    if (d.visita) { setVisita(d.visita); llenos.push('visita'); }
+    if (d.tipo) { changeTipo(d.tipo); llenos.push('tipo de pago'); }
+    if (d.puntos) { setSutura(true); setPuntos(Math.min(d.puntos, MAX_PUNTOS_SUTURA)); llenos.push('sutura'); }
+    if (llenos.length) setError('');
+    return llenos;
+  };
+
   const removeProcedimiento = (index) => setProcedimientos(list => list.filter((_, i) => i !== index));
   // Precio de un procedimiento ya agregado, a mano (vacío = el del tabulador)
   const changePrecioProc = (index, value) => setProcedimientos(list => list.map((p, i) => {
@@ -493,6 +516,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           </span>
         </div>
       )}
+
+      <DictadoButton onTexto={aplicarDictado} />
 
       <div className="capture-grid">
         <div className="form-group is-required">

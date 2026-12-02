@@ -2286,3 +2286,24 @@ body:has(.modal-overlay) { overflow: hidden; }
   .edit-modal .capture-submit { flex-wrap: wrap; }
   .edit-modal .capture-submit .btn-primary { order: -1; flex: 1 1 100%; }
 }
+
+/* Dictado por voz en la captura: botón de micrófono y lo que se va escuchando */
+.dictado {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--sheet-2);
+  font-size: var(--fs-sm);
+}
+.dictado-btn { flex-shrink: 0; }
+.dictado.is-on .dictado-btn { animation: dictado-pulso 1.4s ease-in-out infinite; }
+.dictado-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.dictado-aviso { color: var(--green); font-weight: 500; }
+@keyframes dictado-pulso { 50% { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .dictado.is-on .dictado-btn { animation: none; } }
+@media (max-width: 600px) {
+  .dictado { flex-direction: column; align-items: stretch; }
+  .dictado-btn { height: 44px; justify-content: center; }
+}
