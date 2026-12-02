@@ -4,7 +4,7 @@ import {
   createConsulta, updateConsulta, fetchDiagnosticos, partesDiagnostico, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
-  SIN_PAGO, esSinPago,
+  SIN_PAGO, esSinPago, procedimientoNombre,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
@@ -168,6 +168,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [dias, setDias] = useState(init.dias);
   const [diasEstancia, setDiasEstancia] = useState(init.diasEstancia);
   const [error, setError] = useState('');
+  const [dictados, setDictados] = useState([]); // campos que acaba de llenar el dictado, para marcarlos
   const [saving, setSaving] = useState(false);
   const [folioSugerido, setFolioSugerido] = useState(() => (isEdit ? '' : nextFolio(localStorage.getItem(LAST_FOLIO_KEY))));
 
@@ -185,6 +186,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const procRef = useRef(null);
   const progRef = useRef(null);
   const diasRef = useRef(null);
+
+  // La marca de los campos dictados se quita sola
+  useEffect(() => {
+    if (!dictados.length) return undefined;
+    const t = setTimeout(() => setDictados([]), 4000);
+    return () => clearTimeout(t);
+  }, [dictados]);
 
   // Diagnósticos ya usados, para sugerirlos al escribir
   useEffect(() => {
@@ -303,24 +311,48 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setProcedimientos(list => [...list, procPendiente]);
     setProcPendiente('');
   };
-  // Dictado por voz: llena solo los campos que se reconocieron; nada se guarda sin revisar
+  // Dictado por voz: llena solo los campos que se reconocieron; nada se guarda sin revisar.
+  // Devuelve lo que entendió ("Edad: 34") y deja marcados unos segundos los campos que cambió.
   const aplicarDictado = (texto) => {
     const d = interpretarDictado(texto, { diagnosticos: diagnosticosPrevios });
     const llenos = [];
-    if (d.folio) { setFolio(d.folio); llenos.push('folio'); }
-    if (d.paciente) { setPaciente(d.paciente); llenos.push('paciente'); }
+    const campos = [];
+    const lleno = (campo, texto) => { campos.push(campo); llenos.push(texto); };
+    if (d.sinFolio) { setFolio(SIN_FOLIO); lleno('folio', 'Sin folio'); }
+    else if (d.folio) { setFolio(d.folio); lleno('folio', `Folio: ${d.folio}`); }
+    if (d.paciente) { setPaciente(d.paciente); lleno('paciente', `Paciente: ${d.paciente}`); }
     if (d.medico && !medicoFijo) {
       const doc = resolveDoctor(d.medico, activeDoctors);
       setDoctorText(doc ? doc.full_name : d.medico);
-      llenos.push(doc ? 'médico' : 'médico (revísalo)');
+      lleno('medico', doc ? `Médico: ${doc.full_name}` : `Médico: "${d.medico}" (no lo encontré, revísalo)`);
     }
-    if (d.sexo) { setSexo(d.sexo); llenos.push('sexo'); }
-    if (d.edad) { setEdad(d.edad); llenos.push('edad'); }
-    if (d.diagnostico) { setDiagnostico(d.diagnostico); llenos.push('diagnóstico'); }
-    if (d.visita) { setVisita(d.visita); llenos.push('visita'); }
-    if (d.tipo) { changeTipo(d.tipo); llenos.push('tipo de pago'); }
-    if (d.puntos) { setSutura(true); setPuntos(Math.min(d.puntos, MAX_PUNTOS_SUTURA)); llenos.push('sutura'); }
-    if (llenos.length) setError('');
+    if (d.sexo) { setSexo(d.sexo); lleno('sexo', SEXO_LABELS[d.sexo]); }
+    if (d.edad) { setEdad(d.edad); lleno('edad', `Edad: ${d.edad.endsWith('M') ? `${parseInt(d.edad, 10)} meses` : `${d.edad} años`}`); }
+    if (d.diagnostico) { setDiagnostico(d.diagnostico); lleno('diagnostico', `Dx: ${d.diagnostico}`); }
+    if (d.visita) { setVisita(d.visita); lleno('visita', VISITA_LABELS[d.visita]); }
+    if (d.tipo) { changeTipo(d.tipo); lleno('tipo', TIPO_LABELS[d.tipo]); }
+    if (d.puntos) {
+      const n = Math.min(d.puntos, MAX_PUNTOS_SUTURA);
+      setSutura(true);
+      setPuntos(n);
+      lleno('extras', `Sutura: ${n} ${n === 1 ? 'punto' : 'puntos'}`);
+    }
+    if (d.diasHosp) {
+      // Ingreso hospitalario: días que estuvo; cualquier otro tipo: hospitalización por día
+      if ((d.tipo ?? tipo) === 'hospitalizacion') setDiasEstancia(Math.min(d.diasHosp, MAX_DIAS_HOSP + 1));
+      else { setHosp(true); setDias(Math.min(d.diasHosp, MAX_DIAS_HOSP)); }
+      lleno('extras', `Hospitalización: ${d.diasHosp} ${d.diasHosp === 1 ? 'día' : 'días'}`);
+    }
+    if (d.procedimientos?.length) {
+      const claveDe = (x) => (typeof x === 'string' ? x : x.clave);
+      const nuevos = d.procedimientos.filter(c => !procedimientos.some(x => claveDe(x) === c));
+      if (nuevos.length) setProcedimientos(list => [...list, ...nuevos]);
+      lleno('extras', `Procedimientos: ${d.procedimientos.map(procedimientoNombre).join(', ')}`);
+    }
+    if (llenos.length) {
+      setError('');
+      setDictados(campos);
+    }
     return llenos;
   };
 
@@ -503,7 +535,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   ].filter(Boolean);
 
   return (
-    <form ref={formRef} className={`panel capture-form ${isEdit ? 'is-editing' : ''}`} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={handleFormKeyDown} noValidate>
+    <form ref={formRef} className={`panel capture-form ${isEdit ? 'is-editing' : ''}`} data-dictado={dictados.join(' ') || undefined} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={handleFormKeyDown} noValidate>
       {!isEdit && banner && <div className="edit-banner add-banner"><strong>{banner}</strong></div>}
       {isEdit && (
         <div className="edit-banner">

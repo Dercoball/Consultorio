@@ -2307,3 +2307,22 @@ body:has(.modal-overlay) { overflow: hidden; }
   .dictado { flex-direction: column; align-items: stretch; }
   .dictado-btn { height: 44px; justify-content: center; }
 }
+.dictado-aviso.is-error { color: var(--red); }
+
+/* Campos que acaba de llenar el dictado: se marcan unos segundos para revisarlos */
+.capture-form :is(#cap-folio, #cap-paciente, #cap-medico, #cap-edad, #cap-diagnostico, #cap-tipo, .capture-sexo, .capture-visita, .capture-extras) {
+  transition: background-color .6s ease, box-shadow .6s ease;
+}
+.capture-form[data-dictado~="folio"] #cap-folio,
+.capture-form[data-dictado~="paciente"] #cap-paciente,
+.capture-form[data-dictado~="medico"] #cap-medico,
+.capture-form[data-dictado~="edad"] #cap-edad,
+.capture-form[data-dictado~="diagnostico"] #cap-diagnostico,
+.capture-form[data-dictado~="tipo"] #cap-tipo,
+.capture-form[data-dictado~="sexo"] .capture-sexo,
+.capture-form[data-dictado~="visita"] .capture-visita,
+.capture-form[data-dictado~="extras"] .capture-extras {
+  background-color: var(--select-wash);
+  box-shadow: 0 0 0 2px var(--pen);
+  border-radius: var(--r);
+}
