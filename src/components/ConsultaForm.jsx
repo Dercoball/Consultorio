@@ -9,7 +9,8 @@ import {
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
 import DictadoButton from './DictadoButton';
-import { interpretarDictado } from '../lib/dictado';
+import { interpretarDictado, separarPacientes } from '../lib/dictado';
+import LoteDictado from './LoteDictado';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
 const PROC_OTRO = 'otro'; // procedimiento que no está en la lista: solo se escribe el precio
@@ -170,6 +171,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [error, setError] = useState('');
   const [dictados, setDictados] = useState([]); // campos que acaba de llenar el dictado, para marcarlos
   const [guardados, setGuardados] = useState(0); // al guardar, el dictado se limpia para el siguiente paciente
+  const [lote, setLote] = useState([]); // pacientes dictados de una vez, por revisar: { id, d, texto, errorGuardar? }
+  const [tipoLote, setTipoLote] = useState(null); // tipo de pago para los que no lo dijeron; null = el del formulario
+  const [guardandoLote, setGuardandoLote] = useState(false);
+  const [medicoLote, setMedicoLote] = useState(null); // médico para los que no lo dijeron; null = el del formulario
   const [saving, setSaving] = useState(false);
   const [folioSugerido, setFolioSugerido] = useState(() => (isEdit ? '' : nextFolio(localStorage.getItem(LAST_FOLIO_KEY))));
 
@@ -314,8 +319,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   };
   // Dictado por voz: llena solo los campos que se reconocieron; nada se guarda sin revisar.
   // Devuelve lo que entendió ("Edad: 34") y deja marcados unos segundos los campos que cambió.
-  const aplicarDictado = (texto) => {
-    const d = interpretarDictado(texto, { diagnosticos: diagnosticosPrevios });
+  const llenarFormulario = (d, { desdeCero = false } = {}) => {
     const llenos = [];
     const campos = [];
     const lleno = (campo, texto) => { campos.push(campo); llenos.push(texto); };
@@ -346,8 +350,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
     if (d.procedimientos?.length) {
       const claveDe = (x) => (typeof x === 'string' ? x : x.clave);
-      const nuevos = d.procedimientos.filter(c => !procedimientos.some(x => claveDe(x) === c));
-      if (nuevos.length) setProcedimientos(list => [...list, ...nuevos]);
+      const nuevos = desdeCero ? d.procedimientos : d.procedimientos.filter(c => !procedimientos.some(x => claveDe(x) === c));
+      if (desdeCero) setProcedimientos(nuevos);
+      else if (nuevos.length) setProcedimientos(list => [...list, ...nuevos]);
       lleno('extras', `Procedimientos: ${d.procedimientos.map(procedimientoNombre).join(', ')}`);
     }
     if (llenos.length) {
@@ -355,6 +360,110 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       setDictados(campos);
     }
     return llenos;
+  };
+
+  // Un paciente dictado llena el formulario; varios (cada uno empieza con "folio") van
+  // a la lista para revisarlos y guardarlos todos juntos (solo en captura nueva).
+  const aplicarDictado = (texto) => {
+    const opciones = { diagnosticos: diagnosticosPrevios };
+    const pacientes = isEdit || preset ? [texto] : separarPacientes(texto);
+    if (pacientes.length > 1) {
+      const nuevos = pacientes.map((t, i) => ({ id: `${Date.now()}-${i}`, d: interpretarDictado(t, opciones), texto: t }));
+      setLote(l => [...l, ...nuevos]);
+      return [`${nuevos.length} pacientes, en la lista de abajo`];
+    }
+    return llenarFormulario(interpretarDictado(texto, opciones));
+  };
+
+  // ---- Lote dictado: varios pacientes de una vez ----
+  const tipoDeLote = tipoLote ?? tipo;
+
+  /** Registro listo para guardar a partir de lo dictado, con lo que le falta. */
+  const armarRegistro = (d, foliosDelLote) => {
+    const faltan = [];
+    const folioR = d.sinFolio ? SIN_FOLIO : (d.folio || '');
+    if (!folioR) faltan.push('folio');
+    else if (!esSinFolio(folioR) && foliosDelLote.filter(f => f === folioR).length > 1) faltan.push('folio repetido en la lista');
+    if (!d.paciente) faltan.push('nombre');
+    const doc = d.medico && !medicoFijo
+      ? resolveDoctor(d.medico, activeDoctors)
+      : (!medicoFijo && medicoLote ? activeDoctors.find(x => x.full_name === medicoLote) : doctor);
+    if (!doc) faltan.push(d.medico ? `médico ("${d.medico}" no está en el catálogo)` : 'médico');
+    if (!d.sexo) faltan.push('sexo');
+    if (!d.edad) faltan.push('edad');
+    const tipoR = d.tipo ?? tipoDeLote;
+    const dias = d.diasHosp ? (tipoR === 'hospitalizacion' ? Math.max(0, d.diasHosp - 1) : d.diasHosp) : 0;
+    const datos = construirConsulta({
+      folio: folioR,
+      fecha,
+      hora,
+      paciente: d.paciente || '',
+      sexo: d.sexo,
+      edad: d.edad,
+      diagnostico: d.diagnostico,
+      doctor_name: doc?.full_name || '',
+      visita: d.visita || 'primera_vez',
+      tipo: tipoR,
+      fees: honorarios,
+      programacion: false,
+      puntos: d.puntos ? Math.min(d.puntos, MAX_PUNTOS_SUTURA) : 0,
+      baseManual: null,
+      procedimientos: d.procedimientos || [],
+      diasHosp: dias,
+    });
+    if (esSinPago(tipoR) && datos.total <= 0) faltan.push('algún extra (sin tipo de pago)');
+    return { datos, faltan };
+  };
+
+  const filasLote = (() => {
+    const folios = lote.map(f => (f.d.sinFolio ? SIN_FOLIO : f.d.folio || ''));
+    return lote.map(f => ({ ...f, ...armarRegistro(f.d, folios) }));
+  })();
+
+  const guardarLote = async () => {
+    if (guardandoLote) return;
+    setGuardandoLote(true);
+    const quedan = [];
+    let guardadosOk = 0;
+    let ultimo = null;
+    let ultimoFolio = null;
+    const dxNuevos = [];
+    for (const fila of filasLote) {
+      if (fila.faltan.length) { quedan.push(fila); continue; }
+      const res = await createConsulta({ ...fila.datos, hora: nowHHMM() });
+      if (!res.success) { quedan.push({ ...fila, errorGuardar: res.error || 'No se pudo guardar.' }); continue; }
+      guardadosOk++;
+      ultimo = res.data;
+      if (!esSinFolio(fila.datos.folio)) ultimoFolio = fila.datos.folio;
+      dxNuevos.push(...partesDiagnostico(fila.datos.diagnostico));
+    }
+    setGuardandoLote(false);
+    setLote(quedan.map(({ id, d, texto, errorGuardar }) => ({ id, d, texto, errorGuardar })));
+    const sinRepetir = [...new Set(dxNuevos)].filter(x => !diagnosticosPrevios.includes(x));
+    if (sinRepetir.length) setDiagnosticosPrevios(l => [...sinRepetir, ...l]);
+    if (ultimoFolio) {
+      localStorage.setItem(LAST_FOLIO_KEY, ultimoFolio);
+      setFolioSugerido(nextFolio(ultimoFolio));
+    }
+    if (guardadosOk) {
+      setGuardados(n => n + 1);
+      onSaved?.(ultimo, false);
+    }
+    onNotify?.(guardadosOk
+      ? `${guardadosOk} ${guardadosOk === 1 ? 'paciente guardado' : 'pacientes guardados'}${quedan.length ? `; ${quedan.length} por corregir en la lista` : ''}.`
+      : 'No se guardó ninguno: corrige los que tienen aviso.');
+  };
+
+  // Pasa un paciente de la lista al formulario para completarlo a mano
+  const corregirDeLote = (id) => {
+    const fila = lote.find(f => f.id === id);
+    if (!fila) return;
+    resetForm();
+    if (!fila.d.tipo && tipoLote) changeTipo(tipoLote);
+    if (!fila.d.medico && medicoLote && !medicoFijo) setDoctorText(medicoLote);
+    llenarFormulario(fila.d, { desdeCero: true });
+    setLote(l => l.filter(f => f.id !== id));
+    setTimeout(() => folioRef.current?.focus(), 0);
   };
 
   const removeProcedimiento = (index) => setProcedimientos(list => list.filter((_, i) => i !== index));
@@ -552,6 +661,41 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       )}
 
       <DictadoButton key={guardados} onTexto={aplicarDictado} />
+      {lote.length > 0 && (
+        <LoteDictado
+          filas={filasLote.map(f => ({
+            id: f.id,
+            texto: f.texto,
+            folio: esSinFolio(f.datos.folio) ? 'Sin folio' : f.datos.folio || '¿folio?',
+            paciente: f.datos.paciente || '¿nombre?',
+            detalle: [
+              f.datos.sexo && SEXO_LABELS[f.datos.sexo],
+              f.datos.edad && (f.datos.edad.endsWith('M') ? `${parseInt(f.datos.edad, 10)} meses` : `${f.datos.edad} años`),
+              f.datos.diagnostico,
+              f.datos.visita === 'subsecuente' && 'Subsecuente',
+              TIPO_LABELS[f.datos.tipo],
+              f.datos.puntos_sutura > 0 && `Sutura ${f.datos.puntos_sutura}`,
+              f.datos.dias_hospitalizacion > 0 && `${f.datos.dias_hospitalizacion} ${f.datos.dias_hospitalizacion === 1 ? 'día' : 'días'} hosp.`,
+              ...f.datos.procedimientos.map(x => x.nombre),
+              f.datos.doctor_name,
+            ].filter(Boolean).join(' · '),
+            total: money(f.datos.total),
+            faltan: f.faltan,
+            errorGuardar: f.errorGuardar,
+          }))}
+          tipo={tipoDeLote}
+          tipos={[...TIPOS_PAGO, SIN_PAGO].map(t => ({ value: t, label: TIPO_LABELS[t] }))}
+          onTipo={setTipoLote}
+          medicos={medicoFijo ? null : activeDoctors.map(x => x.full_name)}
+          medico={medicoLote ?? doctor?.full_name ?? ''}
+          onMedico={(v) => setMedicoLote(v || null)}
+          guardando={guardandoLote}
+          onGuardar={guardarLote}
+          onCorregir={corregirDeLote}
+          onQuitar={(id) => setLote(l => l.filter(f => f.id !== id))}
+          onDescartar={() => { if (window.confirm(`¿Descartar los ${lote.length} pacientes dictados sin guardarlos?`)) setLote([]); }}
+        />
+      )}
 
       <div className="capture-grid">
         <div className="form-group is-required">

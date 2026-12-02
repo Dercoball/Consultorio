@@ -2332,3 +2332,28 @@ body:has(.modal-overlay) { overflow: hidden; }
 .dictado-ayuda summary { cursor: pointer; color: var(--pen); font-size: var(--fs-xs); width: fit-content; }
 .dictado-ayuda ul { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 2px; }
 .dictado-ayuda p { margin: 0; color: var(--ink-2); }
+
+/* Lote dictado: varios pacientes de una vez, para revisar y guardar juntos */
+.lote { border-bottom: 1px solid var(--line); background: var(--sheet); }
+.lote-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.lote-titulo { display: flex; align-items: center; gap: 6px; margin: 0 auto 0 0; font-size: var(--fs-md); }
+.lote-tipo { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.lote-lista { list-style: none; margin: 0; padding: 0; }
+.lote-fila { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto auto; align-items: start; gap: 4px 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.lote-estado { color: var(--green); padding-top: 1px; }
+.lote-fila.has-aviso { background: var(--red-wash); }
+.lote-fila.has-aviso .lote-estado, .lote-aviso { color: var(--red); }
+.lote-aviso { font-weight: 500; }
+.lote-datos { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.lote-dicho summary { cursor: pointer; color: var(--pen); font-size: var(--fs-xs); width: fit-content; }
+.lote-dicho span { color: var(--ink-2); }
+.lote-total { font-weight: 600; white-space: nowrap; }
+.lote-acciones { display: flex; align-items: center; gap: 4px; }
+.lote-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 16px; background: var(--sheet-2); }
+.lote-pie > .muted { margin-right: auto; font-size: var(--fs-sm); }
+@media (max-width: 600px) {
+  .lote-fila { grid-template-columns: 20px minmax(0, 1fr) auto; }
+  .lote-acciones { grid-column: 2 / -1; }
+  .lote-pie > .muted { flex-basis: 100%; }
+  .lote-pie .btn { flex: 1; height: 44px; justify-content: center; }
+}

@@ -21,14 +21,16 @@ export default function DictadoButton({ onTexto }) {
   const [avisoError, setAvisoError] = useState(false);
   const btnRef = useRef(null);
   const recRef = useRef(null);
-  const finalRef = useRef('');
-  const todoRef = useRef(''); // incluye lo provisional: Safari en iPhone a veces no marca nada como final
+  const baseRef = useRef(''); // lo dictado en las sesiones anteriores del mismo dictado
+  const seguirRef = useRef(false); // false cuando se toca Terminar o hay un error
+  const errorRef = useRef(false);
   // La versión más reciente de onTexto (con los diagnósticos y médicos ya cargados)
   const onTextoRef = useRef(onTexto);
   useEffect(() => { onTextoRef.current = onTexto; });
 
   // Al cerrar el formulario a media grabación: se corta sin llenar nada
   useEffect(() => () => {
+    seguirRef.current = false;
     const rec = recRef.current;
     if (!rec) return;
     rec.onresult = null;
@@ -58,16 +60,30 @@ export default function DictadoButton({ onTexto }) {
 
   const avisar = (msg, esError = false) => { setAviso(msg); setAvisoError(esError); };
 
-  const terminar = () => recRef.current?.stop();
+  const terminar = () => { seguirRef.current = false; recRef.current?.stop(); };
 
-  const empezar = () => {
-    finalRef.current = '';
-    todoRef.current = '';
-    setTexto('');
-    avisar('');
+  const terminarTodo = () => {
+    setEscuchando(false);
+    recRef.current = null;
+    seguirRef.current = false;
+    const dicho = baseRef.current.trim();
+    if (!dicho) {
+      if (!errorRef.current) avisar(ERRORES['no-speech'], true);
+      return;
+    }
+    const llenos = onTextoRef.current(dicho) || [];
+    if (llenos.length) avisar(`Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
+    else avisar('No reconocí ningún dato. Usa palabras como "paciente", "diagnóstico", "34 años".', true);
+  };
+
+  // Una sesión del reconocedor. El navegador corta solo tras un silencio: si en esa sesión
+  // se dijo algo, se abre otra para seguir dictando (varios pacientes); si no, se termina.
+  const sesion = () => {
+    let finalSesion = '';
+    let todoSesion = '';
     const rec = crearReconocedor();
     rec.onresult = (e) => {
-      // Se rearma todo el texto en cada evento. Chrome en Android repite lo ya dicho
+      // Se rearma el texto de la sesión en cada evento. Chrome en Android repite lo ya dicho
       // en cada resultado ("paciente Juan", "paciente Juan Pérez"): se queda el más completo.
       const finales = [];
       let provisional = '';
@@ -79,25 +95,40 @@ export default function DictadoButton({ onTexto }) {
         if (prev && t.toLowerCase().startsWith(prev)) finales[finales.length - 1] = t;
         else if (!prev || !prev.startsWith(t.toLowerCase())) finales.push(t);
       }
-      finalRef.current = finales.join(' ');
-      todoRef.current = `${finalRef.current}${provisional}`.trim();
-      setTexto(todoRef.current);
+      finalSesion = finales.join(' ');
+      todoSesion = `${finalSesion}${provisional}`.trim();
+      setTexto(`${baseRef.current} ${todoSesion}`.trim());
     };
-    rec.onerror = (e) => { if (e.error !== 'aborted') avisar(ERRORES[e.error] || 'No se pudo usar el dictado.', true); };
+    rec.onerror = (e) => {
+      if (e.error === 'aborted' || e.error === 'no-speech') return;
+      seguirRef.current = false;
+      errorRef.current = true;
+      avisar(ERRORES[e.error] || 'No se pudo usar el dictado.', true);
+    };
     rec.onend = () => {
-      setEscuchando(false);
-      recRef.current = null;
-      const dicho = (finalRef.current || todoRef.current).trim();
-      if (!dicho) return;
-      const llenos = onTextoRef.current(dicho) || [];
-      if (llenos.length) avisar(`Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
-      else avisar('No reconocí ningún dato. Usa palabras como "paciente", "diagnóstico", "34 años".', true);
+      // Safari en iPhone a veces no marca nada como final: se usa también lo provisional
+      const dichoSesion = (finalSesion || todoSesion).trim();
+      if (dichoSesion) baseRef.current = `${baseRef.current} ${dichoSesion}`.trim();
+      if (seguirRef.current && dichoSesion) {
+        try { recRef.current = sesion(); return; } catch { /* no se pudo seguir: se termina */ }
+      }
+      terminarTodo();
     };
-    recRef.current = rec;
+    rec.start();
+    return rec;
+  };
+
+  const empezar = () => {
+    baseRef.current = '';
+    errorRef.current = false;
+    seguirRef.current = true;
+    setTexto('');
+    avisar('');
     try {
-      rec.start();
+      recRef.current = sesion();
       setEscuchando(true);
     } catch {
+      seguirRef.current = false;
       avisar('No se pudo iniciar el dictado.', true);
     }
   };
@@ -113,7 +144,7 @@ export default function DictadoButton({ onTexto }) {
         {texto
           ? <span className={escuchando ? '' : 'muted'}>“{texto}”</span>
           : escuchando
-            ? <span className="muted">Escuchando… di los datos y toca Terminar.</span>
+            ? <span className="muted">Escuchando… di los datos y toca Terminar. Para varios pacientes, empieza cada uno con “folio”.</span>
             : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, repite el dato. Alt+G para dictar.</span>}
         {aviso && !escuchando && <span className={`dictado-aviso ${avisoError ? 'is-error' : ''}`}>{aviso}</span>}
         <details className="dictado-ayuda">
@@ -130,6 +161,7 @@ export default function DictadoButton({ onTexto }) {
             <li>procedimientos: <b>férula</b>, <b>certificado médico</b>, <b>lavado ocular</b>, <b>sonda Foley</b>…</li>
             <li><b>folio</b> y el número, o <b>sin folio</b></li>
           </ul>
+          <p><b>Varios pacientes de una vez:</b> empieza cada uno con “folio” y su número (o “sin folio”, o “siguiente paciente”). Al terminar verás la lista para guardarlos todos juntos.</p>
           <p>El orden no importa. Si te equivocas, repite el dato: se queda el último. Puedes dictar por partes.</p>
         </details>
       </div>

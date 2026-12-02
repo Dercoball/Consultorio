@@ -210,6 +210,37 @@ export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
   return res;
 };
 
+/**
+ * Varios pacientes en un mismo dictado: cada "folio", "sin folio" o "siguiente paciente"
+ * empieza uno nuevo. Devuelve el texto de cada paciente (uno solo si no hay separadores).
+ * Un tramo que solo trae el folio ("folio 2003… no, folio 2004") se une al siguiente:
+ * es una corrección, no otro paciente.
+ */
+export const separarPacientes = (texto) => {
+  const original = String(texto || '');
+  const p = plano(original);
+  const cortes = [...p.matchAll(/\b(sin folio|folio|siguiente paciente)\b/g)].map(m => m.index);
+  if (cortes[0] !== 0) cortes.unshift(0);
+  const tramos = cortes
+    .map((desde, i) => original.slice(desde, cortes[i + 1] ?? original.length).trim())
+    .filter(Boolean);
+  const pacientes = [];
+  let pendiente = '';
+  for (const t of tramos) {
+    const tramo = pendiente ? `${pendiente} ${t}` : t;
+    const d = interpretarDictado(t);
+    const soloFolio = Object.keys(d).every(k => k === 'folio' || k === 'sinFolio');
+    if (soloFolio) { pendiente = tramo; continue; }
+    pacientes.push(tramo);
+    pendiente = '';
+  }
+  if (pendiente) {
+    if (pacientes.length) pacientes[pacientes.length - 1] += ` ${pendiente}`;
+    else pacientes.push(pendiente);
+  }
+  return pacientes;
+};
+
 /** El navegador puede reconocer voz (Chrome, Edge, Safari). */
 export const dictadoDisponible = () => typeof window !== 'undefined'
   && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
