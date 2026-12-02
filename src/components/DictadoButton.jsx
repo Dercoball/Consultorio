@@ -22,6 +22,7 @@ export default function DictadoButton({ onTexto }) {
   const btnRef = useRef(null);
   const recRef = useRef(null);
   const finalRef = useRef('');
+  const todoRef = useRef(''); // incluye lo provisional: Safari en iPhone a veces no marca nada como final
   // La versión más reciente de onTexto (con los diagnósticos y médicos ya cargados)
   const onTextoRef = useRef(onTexto);
   useEffect(() => { onTextoRef.current = onTexto; });
@@ -61,6 +62,7 @@ export default function DictadoButton({ onTexto }) {
 
   const empezar = () => {
     finalRef.current = '';
+    todoRef.current = '';
     setTexto('');
     avisar('');
     const rec = crearReconocedor();
@@ -78,13 +80,14 @@ export default function DictadoButton({ onTexto }) {
         else if (!prev || !prev.startsWith(t.toLowerCase())) finales.push(t);
       }
       finalRef.current = finales.join(' ');
-      setTexto(`${finalRef.current}${provisional}`.trim());
+      todoRef.current = `${finalRef.current}${provisional}`.trim();
+      setTexto(todoRef.current);
     };
     rec.onerror = (e) => { if (e.error !== 'aborted') avisar(ERRORES[e.error] || 'No se pudo usar el dictado.', true); };
     rec.onend = () => {
       setEscuchando(false);
       recRef.current = null;
-      const dicho = finalRef.current.trim();
+      const dicho = (finalRef.current || todoRef.current).trim();
       if (!dicho) return;
       const llenos = onTextoRef.current(dicho) || [];
       if (llenos.length) avisar(`Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
@@ -113,6 +116,22 @@ export default function DictadoButton({ onTexto }) {
             ? <span className="muted">Escuchando… di los datos y toca Terminar.</span>
             : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, repite el dato. Alt+G para dictar.</span>}
         {aviso && !escuchando && <span className={`dictado-aviso ${avisoError ? 'is-error' : ''}`}>{aviso}</span>}
+        <details className="dictado-ayuda">
+          <summary>¿Qué puedo decir?</summary>
+          <ul>
+            <li><b>paciente</b> y el nombre completo</li>
+            <li><b>masculino / femenino</b> (u hombre / mujer)</li>
+            <li>la edad: <b>34 años</b>, <b>3 meses</b></li>
+            <li><b>diagnóstico</b> y cuál; varios con <b>más</b>: “otitis más fiebre”</li>
+            <li><b>primera vez</b> o <b>subsecuente</b></li>
+            <li><b>doctor</b> o <b>doctora</b> y el apellido</li>
+            <li>tipo: <b>consulta nocturna</b>, <b>corta estancia</b>, <b>ingreso hospitalario</b>…</li>
+            <li><b>sutura 5 puntos</b>, <b>2 días de hospitalización</b></li>
+            <li>procedimientos: <b>férula</b>, <b>certificado médico</b>, <b>lavado ocular</b>, <b>sonda Foley</b>…</li>
+            <li><b>folio</b> y el número, o <b>sin folio</b></li>
+          </ul>
+          <p>El orden no importa. Si te equivocas, repite el dato: se queda el último. Puedes dictar por partes.</p>
+        </details>
       </div>
     </div>
   );

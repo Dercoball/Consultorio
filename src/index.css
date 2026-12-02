@@ -2326,3 +2326,9 @@ body:has(.modal-overlay) { overflow: hidden; }
   box-shadow: 0 0 0 2px var(--pen);
   border-radius: var(--r);
 }
+
+/* Ayuda del dictado: lo que se puede decir */
+.dictado-ayuda { margin-top: 2px; }
+.dictado-ayuda summary { cursor: pointer; color: var(--pen); font-size: var(--fs-xs); width: fit-content; }
+.dictado-ayuda ul { margin: 6px 0 4px; padding-left: 18px; display: grid; gap: 2px; }
+.dictado-ayuda p { margin: 0; color: var(--ink-2); }

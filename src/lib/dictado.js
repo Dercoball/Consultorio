@@ -12,12 +12,22 @@
 const plano = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const limpiar = (s) => String(s || '').replace(/[.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
 
-const NUMEROS = {
-  un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
-  once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20,
+// Números dichos con palabras (el reconocedor a veces no los convierte): "treinta y cuatro" → 34
+const UNIDADES = { un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9 };
+const DECENAS = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
+const BASICOS = {
+  ...UNIDADES, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15,
+  dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20,
+  veintiun: 21, veintiuno: 21, veintiuna: 21, veintidos: 22, veintitres: 23, veinticuatro: 24,
+  veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, cien: 100,
 };
-const NUM = `(\\d+|${Object.keys(NUMEROS).join('|')})`;
-const aNumero = (s) => (/^\d+$/.test(s) ? Number(s) : NUMEROS[s]);
+const alternativas = (o) => Object.keys(o).sort((a, b) => b.length - a.length).join('|');
+const NUM = `(\\d+|(?:${alternativas(DECENAS)})(?:\\s+y\\s+(?:${alternativas(UNIDADES)}))?|${alternativas(BASICOS)})`;
+const aNumero = (s) => {
+  if (/^\d+$/.test(s)) return Number(s);
+  const [dec, uni] = s.split(/\s+y\s+/);
+  return DECENAS[dec] !== undefined ? DECENAS[dec] + (UNIDADES[uni] || 0) : BASICOS[s];
+};
 
 // Palabras clave que abren un campo: lo que sigue (hasta la siguiente clave) es su valor
 const CLAVES = [
@@ -62,7 +72,7 @@ const DETECTORES = [
   { campo: 'visita', re: /\bprimera vez\b/g, valor: () => 'primera_vez' },
   { campo: 'visita', re: /\b(subsecuente|segunda vez)\b/g, valor: () => 'subsecuente' },
   { campo: 'puntos', re: new RegExp(`\\b(?:sutura\\s+(?:de\\s+)?)?${NUM}\\s+puntos?\\b`, 'g'), valor: (m) => aNumero(m[1]) },
-  { campo: 'puntos', re: /\bsutura\b(?!\s+(?:de\s+)?(?:\d|un|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez))/g, valor: () => 1 },
+  { campo: 'puntos', re: new RegExp(`\\bsutura\\b(?!\\s+(?:de\\s+)?${NUM}\\s+puntos?)`, 'g'), valor: () => 1 },
   { campo: 'tipo', re: /\bconsulta nocturna\b/g, valor: () => 'nocturna' },
   { campo: 'tipo', re: /\bconsulta general\b/g, valor: () => 'general' },
   { campo: 'tipo', re: /\bcorta estancia\b/g, valor: () => 'corta_estancia' },
@@ -90,6 +100,46 @@ const formatoFolio = (s) => {
   const m = t.match(/^([A-Z])[\s-]?(\d+)$/);
   if (m) return `${m[1]}-${m[2]}`;
   return t.replace(/(\d)\s+(?=\d)/g, '$1');
+};
+
+/** Letras distintas entre dos textos (distancia de Levenshtein). */
+const distancia = (a, b) => {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[b.length];
+};
+
+/**
+ * Diagnóstico del catálogo que corresponde a lo dictado, para no crear duplicados:
+ * sin importar espacios ("faringo amigdalitis" = FARINGOAMIGDALITIS) y con errores
+ * pequeños del reconocedor ("gastroenteritis agudo" = GASTROENTERITIS AGUDA).
+ */
+const buscarDiagnostico = (dicho, catalogo) => {
+  const clave = (s) => plano(s).replace(/[^a-z0-9]/g, '');
+  const d = clave(dicho);
+  if (!d) return null;
+  const exacto = catalogo.find(x => clave(x) === d);
+  if (exacto) return exacto;
+  // Tolerancia según el largo: palabras cortas casi no se parecen por error (otitis ≠ colitis)
+  const tolerancia = d.length >= 16 ? 2 : d.length >= 9 ? 1 : 0;
+  if (!tolerancia) return null;
+  let mejor = null;
+  let mejorDist = tolerancia + 1;
+  let empate = false;
+  for (const x of catalogo) {
+    const k = clave(x);
+    if (Math.abs(k.length - d.length) > tolerancia) continue;
+    const dist = distancia(k, d);
+    if (dist < mejorDist) { mejor = x; mejorDist = dist; empate = false; }
+    else if (dist === mejorDist) empate = true;
+  }
+  return mejor && !empate ? mejor : null;
 };
 
 const tituloPersona = (s) => limpiar(s).toLowerCase().replace(/(^|\s)(\S)/g, (_, sp, c) => sp + c.toUpperCase())
@@ -152,10 +202,9 @@ export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
     else if (campo === 'medico') res.medico = valor;
     else if (campo === 'diagnostico') {
       // Varios diagnósticos: "faringitis más otitis" → "FARINGITIS + OTITIS"; si está en el catálogo, se escribe igual
-      res.diagnostico = valor.split(/\s+(?:mas|más|\+)\s+/i).map(d => {
-        const enCatalogo = diagnosticos.find(x => plano(x) === plano(d));
-        return enCatalogo || d.toUpperCase();
-      }).join(' + ');
+      res.diagnostico = valor.split(/\s+(?:mas|más|\+)\s+/i)
+        .map(d => buscarDiagnostico(d, diagnosticos) || d.toUpperCase())
+        .join(' + ');
     }
   }
   return res;

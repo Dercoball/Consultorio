@@ -169,6 +169,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [diasEstancia, setDiasEstancia] = useState(init.diasEstancia);
   const [error, setError] = useState('');
   const [dictados, setDictados] = useState([]); // campos que acaba de llenar el dictado, para marcarlos
+  const [guardados, setGuardados] = useState(0); // al guardar, el dictado se limpia para el siguiente paciente
   const [saving, setSaving] = useState(false);
   const [folioSugerido, setFolioSugerido] = useState(() => (isEdit ? '' : nextFolio(localStorage.getItem(LAST_FOLIO_KEY))));
 
@@ -444,6 +445,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     // Se conservan fecha y médico para capturar el siguiente más rápido
     setDoctorText(doctor.full_name);
     resetForm();
+    setGuardados(n => n + 1);
     setHora(nowHHMM());
     onSaved?.(res.data, false);
     focusFolio();
@@ -549,7 +551,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         </div>
       )}
 
-      <DictadoButton onTexto={aplicarDictado} />
+      <DictadoButton key={guardados} onTexto={aplicarDictado} />
 
       <div className="capture-grid">
         <div className="form-group is-required">
