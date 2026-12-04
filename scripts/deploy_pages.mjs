@@ -12,9 +12,9 @@ import { fileURLToPath } from 'node:url';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
-const git = (args, opciones = {}) => execFileSync('git', args, { encoding: 'utf8', ...opciones }).trim();
+const git = (args, opciones = {}) => String(execFileSync('git', args, { encoding: 'utf8', ...opciones }) ?? '').trim();
 const hayRemota = () => {
-  try { git(['ls-remote', '--exit-code', '--heads', 'origin', 'gh-pages'], { stdio: 'ignore' }); return true; } catch { return false; }
+  try { execFileSync('git', ['ls-remote', '--exit-code', '--heads', 'origin', 'gh-pages'], { stdio: 'ignore' }); return true; } catch { return false; }
 };
 
 execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
