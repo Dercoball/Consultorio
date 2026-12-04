@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { recordar, recordado } from './recordar';
 
 // CATÁLOGO DE SERVICIOS Y TARIFAS PREDEFINIDO (CLÍNICA MÉDICA EL ROSARIO)
 const INITIAL_DEMO_SERVICES = [
@@ -465,10 +466,15 @@ export const fetchDoctors = async () => {
         .from('doctors')
         .select('*')
         .order('full_name', { ascending: true });
-      if (!error && data && data.length > 0) return data;
+      if (!error && data && data.length > 0) {
+        recordar('doctors', data);
+        return data;
+      }
     } catch (e) {
       console.warn('Fallback a médicos locales:', e);
     }
+    // Sin señal: los últimos médicos que se leyeron (nunca los de prueba)
+    if (recordado('doctors')) return recordado('doctors');
   }
   return [...getLocalDemoData().doctors].sort((a, b) => a.full_name.localeCompare(b.full_name, 'es'));
 };

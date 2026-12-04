@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass, Ban } from 'lucide-react';
 import {
-  createConsulta, updateConsulta, fetchDiagnosticos, partesDiagnostico, detectTipo, isConsulta, calcularPago, construirConsulta,
+  updateConsulta, fetchDiagnosticos, partesDiagnostico, detectTipo, isConsulta, calcularPago, construirConsulta,
   TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
   SIN_PAGO, esSinPago, procedimientoNombre,
@@ -11,6 +11,7 @@ import Combobox from './Combobox';
 import DictadoButton from './DictadoButton';
 import { interpretarDictado, interpretarConIA, separarPacientes } from '../lib/dictado';
 import { getClient } from '../lib/supabase';
+import { guardarConsulta, esErrorDeRed } from '../lib/sinSenal';
 import LoteDictado from './LoteDictado';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
@@ -177,6 +178,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [guardandoLote, setGuardandoLote] = useState(false);
   const [medicoLote, setMedicoLote] = useState(null); // médico para los que no lo dijeron; null = el del formulario
   const [saving, setSaving] = useState(false);
+  // Dictado: la IA revisa en segundo plano lo que ya se llenó al instante
+  const [revisandoIA, setRevisandoIA] = useState(false);
+  const [sugerenciaIA, setSugerenciaIA] = useState(null); // { dif, campos } si ella ya había editado
+  const dictadoRef = useRef(0); // cambia al guardar o limpiar: una respuesta tardía de la IA se ignora
+  const tocadoRef = useRef(false); // editó a mano después de dictar
+  const llenarRef = useRef(null); // llenarFormulario con el estado más reciente
+  const loteRef = useRef([]);
   const [folioSugerido, setFolioSugerido] = useState(() => (isEdit ? '' : nextFolio(localStorage.getItem(LAST_FOLIO_KEY))));
 
   const formRef = useRef(null);
@@ -292,6 +300,9 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setDias(1);
     setDiasEstancia(1);
     setError('');
+    dictadoRef.current++;
+    setSugerenciaIA(null);
+    setRevisandoIA(false);
   };
 
   const changeTipo = (value) => {
@@ -375,25 +386,101 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
     return llenos;
   };
+  // Lo más reciente, para cuando la IA responda en segundo plano
+  useEffect(() => {
+    llenarRef.current = llenarFormulario;
+    loteRef.current = lote;
+  });
 
   // Un paciente dictado llena el formulario; varios (cada uno empieza con "folio") van
   // a la lista para revisarlos y guardarlos todos juntos (solo en captura nueva).
-  // Primero con IA (entiende correcciones libres); si no responde, con palabras clave.
-  const aplicarDictado = async (texto) => {
+  // Lo que la IA entendió distinto al dictado sin IA (solo eso se cambia)
+  const diferenciasIA = (local, ia) => {
+    const igual = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null);
+    const dif = {};
+    for (const k of ['sinFolio', 'folio', 'paciente', 'sexo', 'edad', 'diagnostico', 'visita', 'tipo']) {
+      if (ia[k] !== undefined && !igual(local[k], ia[k])) dif[k] = ia[k];
+    }
+    if (ia.medico && !medicoFijo) {
+      const a = resolveDoctor(local.medico || '', activeDoctors);
+      const b = resolveDoctor(ia.medico, activeDoctors);
+      if (!(a && b && a.full_name === b.full_name) && !igual(local.medico, ia.medico)) dif.medico = ia.medico;
+    }
+    // Sutura y hospitalización: si la IA no las oyó, se quitan
+    for (const k of ['puntos', 'diasHosp']) if (!igual(local[k] || 0, ia[k] || 0)) dif[k] = ia[k] || 0;
+    const pl = local.procedimientos || [];
+    const pi = ia.procedimientos || [];
+    const agregar = pi.filter(c => !pl.includes(c));
+    const quitar = pl.filter(c => !pi.includes(c));
+    if (agregar.length) dif.procedimientos = agregar;
+    if (quitar.length) dif.quitarProcedimientos = quitar;
+    return dif;
+  };
+
+  const NOMBRES_CAMPOS = {
+    sinFolio: 'folio', folio: 'folio', paciente: 'nombre', sexo: 'sexo', edad: 'edad', diagnostico: 'diagnóstico',
+    visita: 'visita', tipo: 'tipo de pago', medico: 'médico', puntos: 'sutura', diasHosp: 'hospitalización',
+    procedimientos: 'procedimientos', quitarProcedimientos: 'procedimientos',
+  };
+
+  // El dictado llena el formulario al instante (sin IA, funciona sin señal). La IA revisa en
+  // segundo plano y, si entendió algo distinto (una corrección), lo cambia y avisa.
+  // Varios pacientes (cada uno empieza con "folio") van a la lista (solo en captura nueva).
+  const aplicarDictado = (texto) => {
     const opciones = { diagnosticos: diagnosticosPrevios };
     const varios = !(isEdit || preset);
     const tramos = varios ? separarPacientes(texto) : [texto];
-    const conIA = await interpretarConIA(texto, { cliente: getClient(), varios, procedimientos: PROCEDIMIENTOS, ...opciones });
-    const pacientes = conIA || tramos.map(t => interpretarDictado(t, opciones));
-    const sinIA = conIA ? [] : ['(sin IA)'];
-    if (varios && pacientes.length > 1) {
-      // Lo que se dictó de cada uno: el tramo si coincide la cuenta, si no todo el dictado
-      const nuevos = pacientes.map((d, i) => ({ id: `${Date.now()}-${i}`, d, texto: tramos.length === pacientes.length ? tramos[i] : texto }));
-      setLote(l => [...l, ...nuevos]);
-      return [`${nuevos.length} pacientes, en la lista de abajo`, ...sinIA];
+    const locales = tramos.map(t => interpretarDictado(t, opciones));
+    const id = ++dictadoRef.current;
+    tocadoRef.current = false;
+    setSugerenciaIA(null);
+
+    let llenos;
+    let idsLote = null;
+    if (varios && locales.length > 1) {
+      idsLote = locales.map((_, i) => `${Date.now()}-${i}`);
+      setLote(l => [...l, ...locales.map((d, i) => ({ id: idsLote[i], d, texto: tramos[i] }))]);
+      llenos = [`${locales.length} pacientes, en la lista de abajo`];
+    } else {
+      llenos = llenarFormulario(locales[0] || {});
     }
-    const llenos = llenarFormulario(pacientes.at(-1) || {});
-    return llenos.length ? [...llenos, ...sinIA] : llenos;
+
+    if (navigator.onLine === false) return llenos; // sin señal: se queda lo que ya se llenó
+    setRevisandoIA(true);
+    interpretarConIA(texto, { cliente: getClient(), varios, procedimientos: PROCEDIMIENTOS, ...opciones })
+      .then((ia) => {
+        if (!ia || id !== dictadoRef.current) return; // sin respuesta, o ya se guardó / limpió
+        if (idsLote) {
+          // Lista: si sigue completa, se reemplaza por lo que entendió la IA
+          const actual = loteRef.current;
+          if (!idsLote.every(x => actual.some(f => f.id === x))) return;
+          if (JSON.stringify(ia) === JSON.stringify(locales)) return;
+          setLote(l => [
+            ...l.filter(f => !idsLote.includes(f.id)),
+            ...ia.map((d, i) => ({ id: `${Date.now()}-ia-${i}`, d, texto: ia.length === tramos.length ? tramos[i] : texto })),
+          ]);
+          onNotify?.('La IA revisó los pacientes dictados y corrigió la lista.');
+          return;
+        }
+        if (ia.length !== 1 && varios) return; // la IA oyó varios pacientes y aquí hay uno: se deja así
+        const dif = diferenciasIA(locales[0] || {}, ia.at(-1));
+        if (!Object.keys(dif).length) return;
+        if (tocadoRef.current) {
+          // Ya editó a mano: no se le cambia nada sin preguntar
+          setSugerenciaIA({ dif, campos: [...new Set(Object.keys(dif).map(k => NOMBRES_CAMPOS[k]))] });
+          return;
+        }
+        const cambios = llenarRef.current(dif);
+        if (cambios.length) onNotify?.(`La IA corrigió: ${cambios.join(' · ')}`);
+      })
+      .finally(() => { if (id === dictadoRef.current) setRevisandoIA(false); });
+    return llenos;
+  };
+
+  const aplicarSugerenciaIA = () => {
+    const cambios = llenarRef.current(sugerenciaIA.dif);
+    setSugerenciaIA(null);
+    if (cambios.length) onNotify?.(`La IA corrigió: ${cambios.join(' · ')}`);
   };
 
   // ---- Lote dictado: varios pacientes de una vez ----
@@ -446,12 +533,14 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setGuardandoLote(true);
     const quedan = [];
     let guardadosOk = 0;
+    let enTelefono = 0;
     let ultimo = null;
     let ultimoFolio = null;
     const dxNuevos = [];
     for (const fila of filasLote) {
       if (fila.faltan.length) { quedan.push(fila); continue; }
-      const res = await createConsulta({ ...fila.datos, hora: nowHHMM() });
+      const res = await guardarConsulta({ ...fila.datos, hora: nowHHMM() });
+      if (res.enTelefono) enTelefono++;
       if (!res.success) { quedan.push({ ...fila, errorGuardar: res.error || 'No se pudo guardar.' }); continue; }
       guardadosOk++;
       ultimo = res.data;
@@ -471,7 +560,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       onSaved?.(ultimo, false);
     }
     onNotify?.(guardadosOk
-      ? `${guardadosOk} ${guardadosOk === 1 ? 'paciente guardado' : 'pacientes guardados'}${quedan.length ? `; ${quedan.length} por corregir en la lista` : ''}.`
+      ? `${guardadosOk} ${guardadosOk === 1 ? 'paciente guardado' : 'pacientes guardados'}${enTelefono ? ` (${enTelefono} en el teléfono por falta de señal; se envían solos)` : ''}${quedan.length ? `; ${quedan.length} por corregir en la lista` : ''}.`
       : 'No se guardó ninguno: corrige los que tienen aviso.');
   };
 
@@ -541,11 +630,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     });
 
     setSaving(true);
-    const res = isEdit ? await updateConsulta(editing.id, datos) : await createConsulta(datos);
+    const res = isEdit ? await updateConsulta(editing.id, datos) : await guardarConsulta(datos);
     setSaving(false);
 
     if (!res.success) {
-      setError(res.error || 'No se pudo guardar.');
+      setError(isEdit && esErrorDeRed(res.error)
+        ? 'Sin señal: el cambio no se guardó. Inténtalo de nuevo cuando haya señal.'
+        : res.error || 'No se pudo guardar.');
       focusFolio();
       return;
     }
@@ -564,9 +655,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       return;
     }
 
-    onNotify?.(estado === 'pendiente'
-      ? `${folioTexto} quedó pendiente. Termínalo cuando se vaya el paciente.`
-      : `${folioTexto} guardado, ${money(datos.total)} al médico.`);
+    onNotify?.(res.enTelefono
+      ? `Sin señal: ${folioTexto} quedó guardado en el teléfono y se envía solo cuando haya señal.`
+      : estado === 'pendiente'
+        ? `${folioTexto} quedó pendiente. Termínalo cuando se vaya el paciente.`
+        : `${folioTexto} guardado, ${money(datos.total)} al médico.`);
     // "Sin folio" no cambia el consecutivo sugerido
     if (!esSinFolio(datos.folio)) {
       localStorage.setItem(LAST_FOLIO_KEY, datos.folio);
@@ -667,7 +760,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   ].filter(Boolean);
 
   return (
-    <form ref={formRef} className={`panel capture-form ${isEdit ? 'is-editing' : ''}`} data-dictado={dictados.join(' ') || undefined} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={handleFormKeyDown} noValidate>
+    <form ref={formRef} className={`panel capture-form ${isEdit ? 'is-editing' : ''}`} data-dictado={dictados.join(' ') || undefined} onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={handleFormKeyDown} onInput={() => { tocadoRef.current = true; }} noValidate>
       {!isEdit && banner && <div className="edit-banner add-banner"><strong>{banner}</strong></div>}
       {isEdit && (
         <div className="edit-banner">
@@ -681,7 +774,14 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         </div>
       )}
 
-      <DictadoButton key={guardados} onTexto={aplicarDictado} />
+      <DictadoButton key={guardados} onTexto={aplicarDictado} revisando={revisandoIA} />
+      {sugerenciaIA && (
+        <div className="ia-sugerencia" role="status">
+          <span>La IA entendió algo distinto en: <strong>{sugerenciaIA.campos.join(', ')}</strong>. No lo cambié porque ya editaste.</span>
+          <button type="button" className="btn btn-sm btn-primary" onClick={aplicarSugerenciaIA}>Usar lo de la IA</button>
+          <button type="button" className="btn btn-sm" onClick={() => setSugerenciaIA(null)}>Dejarlo así</button>
+        </div>
+      )}
       {lote.length > 0 && (
         <LoteDictado
           filas={filasLote.map(f => ({

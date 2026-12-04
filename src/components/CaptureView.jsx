@@ -3,6 +3,7 @@ import { Trash2, ChevronLeft, ChevronRight, Pencil, Hourglass, CheckCircle2 } fr
 import { fetchConsultas, fetchPendientes, deleteConsulta, totalDe, extrasDe, extrasMonto, esPendiente, VISITA_LABELS, SEXO_LABELS } from '../lib/consultas';
 import { toISODate, addDays, longDate, shortDate, resumenTipos } from '../lib/payroll';
 import ConsultaForm, { TipoLabel, money } from './ConsultaForm';
+import { EVENTO_ENVIADOS } from '../lib/sinSenal';
 
 export default function CaptureView({ doctors, honorarios, medico = null, onNotify }) {
   const today = toISODate(new Date());
@@ -20,6 +21,12 @@ export default function CaptureView({ doctors, honorarios, medico = null, onNoti
   }, [fecha, medico]);
 
   useEffect(() => { load(); }, [load]);
+
+  // Al llegar la señal se envían los guardados en el teléfono: aparecen en la lista
+  useEffect(() => {
+    window.addEventListener(EVENTO_ENVIADOS, load);
+    return () => window.removeEventListener(EVENTO_ENVIADOS, load);
+  }, [load]);
 
   const startEdit = (c) => {
     setEditing(c);

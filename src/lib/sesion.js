@@ -1,4 +1,5 @@
 import { getClient } from './supabase';
+import { recordar, recordado } from './recordar';
 
 /**
  * Roles de la app. El filtro de datos lo hace Supabase (RLS, ver
@@ -37,7 +38,10 @@ export const emailDeUsuario = (texto) => {
   return t.includes('@') ? t : `${t}@${DOMINIO_USUARIOS}`;
 };
 
-/** Usuario de la app a partir de la sesión de Supabase y su perfil. null si no tiene perfil. */
+/**
+ * Usuario de la app a partir de la sesión de Supabase y su perfil. null si no tiene perfil;
+ * undefined si no se pudo revisar (sin señal y sin perfil recordado).
+ */
 export const usuarioDeSesion = async (authUser) => {
   const client = getClient();
   if (!client || !authUser) return null;
@@ -46,8 +50,10 @@ export const usuarioDeSesion = async (authUser) => {
     .select('usuario, nombre, rol, doctor_name')
     .eq('user_id', authUser.id)
     .maybeSingle();
-  if (error || !data) return null;
-  return {
+  // Sin señal: el perfil de la última vez, para que la app abra en la guardia
+  if (error) return recordado(`perfil_${authUser.id}`) ?? undefined;
+  if (!data) return null;
+  const usuario = {
     id: authUser.id,
     name: data.nombre,
     email: data.usuario,
@@ -55,6 +61,8 @@ export const usuarioDeSesion = async (authUser) => {
     role: ROL_LABELS[data.rol] || 'Personal',
     doctor_name: data.doctor_name || null,
   };
+  recordar(`perfil_${authUser.id}`, usuario);
+  return usuario;
 };
 
 /** Usuarios para probar sin base de datos. */

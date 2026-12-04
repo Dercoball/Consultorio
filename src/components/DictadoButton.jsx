@@ -2,19 +2,28 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { dictadoDisponible, crearReconocedor } from '../lib/dictado';
 
+const IPHONE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
+// Pantalla táctil: los atajos de teclado (Alt+G) no aplican
+const TACTIL = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+
 const ERRORES = {
-  'not-allowed': 'Permite el uso del micrófono en el navegador para dictar.',
-  'service-not-allowed': 'Permite el uso del micrófono en el navegador para dictar.',
+  // En iPhone el dictado del navegador depende del Dictado del teclado (Siri)
+  'not-allowed': IPHONE
+    ? 'El iPhone no dejó usar el micrófono. Ve a Ajustes › Apps › Safari › Micrófono y elige "Permitir"; luego recarga la página.'
+    : 'Permite el uso del micrófono en el navegador para dictar.',
+  'service-not-allowed': IPHONE
+    ? 'Activa el dictado del iPhone: Ajustes › General › Teclado › "Activar Dictado". Luego recarga la página e intenta de nuevo.'
+    : 'Permite el uso del micrófono en el navegador para dictar.',
   'no-speech': 'No se escuchó nada. Intenta de nuevo, más cerca del micrófono.',
   'audio-capture': 'No se encontró un micrófono.',
-  network: 'El dictado necesita internet.',
+  network: 'Sin señal el botón de dictar no funciona. Mientras, toca un campo y usa el micrófono del teclado.',
 };
 
 /**
  * Botón de dictado: escucha mientras está activo y, al terminar, entrega el texto a
  * `onTexto(texto)`, que devuelve los nombres de los campos que se llenaron.
  */
-export default function DictadoButton({ onTexto }) {
+export default function DictadoButton({ onTexto, revisando = false }) {
   const [escuchando, setEscuchando] = useState(false);
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState(''); // lo que se entendió o el error
@@ -112,7 +121,8 @@ export default function DictadoButton({ onTexto }) {
       if (e.error === 'aborted' || e.error === 'no-speech') return;
       seguirRef.current = false;
       errorRef.current = true;
-      avisar(ERRORES[e.error] || 'No se pudo usar el dictado.', true);
+      // El código del error ayuda a saber qué pasó si ella manda captura
+      avisar(ERRORES[e.error] || `No se pudo usar el dictado (${e.error || 'error desconocido'}).`, true);
     };
     rec.onend = () => {
       // Safari en iPhone a veces no marca nada como final: se usa también lo provisional
@@ -145,7 +155,7 @@ export default function DictadoButton({ onTexto }) {
   return (
     <div className={`dictado ${escuchando ? 'is-on' : ''}`}>
       <button ref={btnRef} type="button" className={`btn ${escuchando ? 'btn-primary' : ''} dictado-btn`}
-        onClick={escuchando ? terminar : empezar} disabled={pensando} aria-pressed={escuchando} aria-keyshortcuts="Alt+G" title="Alt+G">
+        onClick={escuchando ? terminar : empezar} disabled={pensando} aria-pressed={escuchando} aria-keyshortcuts="Alt+G" title={TACTIL ? undefined : 'Alt+G'}>
         {escuchando ? <Square size={14} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
         {escuchando ? 'Terminar dictado' : 'Dictar'}
       </button>
@@ -154,9 +164,10 @@ export default function DictadoButton({ onTexto }) {
           ? <span className={escuchando ? '' : 'muted'}>“{texto}”</span>
           : escuchando
             ? <span className="muted">Escuchando… di los datos y toca Terminar. Para varios pacientes, empieza cada uno con “folio”.</span>
-            : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, di “no, perdón” y el dato correcto. Alt+G para dictar.</span>}
+            : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, di “no, perdón” y el dato correcto.{TACTIL ? '' : ' Alt+G para dictar.'}</span>}
         {pensando && <span className="dictado-aviso">Interpretando lo dictado…</span>}
         {aviso && !escuchando && !pensando && <span className={`dictado-aviso ${avisoError ? 'is-error' : ''}`}>{aviso}</span>}
+        {revisando && !escuchando && <span className="dictado-ia">Revisando con IA… puedes seguir; si corrige algo te aviso.</span>}
         <details className="dictado-ayuda">
           <summary>¿Qué puedo decir?</summary>
           <ul>

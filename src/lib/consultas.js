@@ -14,6 +14,7 @@
 // - Los montos se congelan al capturar.
 // ================================================================
 import { getClient } from './supabase';
+import { recordar, recordado } from './recordar';
 
 const DEMO_KEY = 'elrosario_demo_consultas';
 const TURNOS_KEY = 'elrosario_demo_turnos';
@@ -471,8 +472,13 @@ export const fetchDiagnosticos = async () => {
         .order('usos', { ascending: false })
         .order('nombre', { ascending: true })
         .limit(2000);
-      if (!error && data) return data.map(r => r.nombre);
+      if (!error && data) {
+        const nombres = data.map(r => r.nombre);
+        recordar('diagnosticos', nombres);
+        return nombres;
+      }
       console.warn('No se pudo leer la tabla de diagnósticos:', error?.message);
+      if (recordado('diagnosticos')) return recordado('diagnosticos'); // sin señal
     } catch (e) {
       console.warn('No se pudo leer la tabla de diagnósticos:', e);
     }
@@ -807,11 +813,13 @@ export const fetchHonorarios = async () => {
       if (!error && data && data.length) {
         const fees = { ...DEFAULT_FEES };
         for (const row of data) fees[row.tipo] = Number(row.monto);
+        recordar('honorarios', fees);
         return fees;
       }
     } catch (e) {
       console.warn('Fallback a honorarios locales:', e);
     }
+    if (recordado('honorarios')) return recordado('honorarios'); // sin señal: los últimos que se leyeron
   }
   const raw = localStorage.getItem(FEES_KEY);
   return raw ? { ...DEFAULT_FEES, ...JSON.parse(raw) } : { ...DEFAULT_FEES };

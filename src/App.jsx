@@ -5,6 +5,8 @@ import PayrollView from './components/PayrollView';
 import HojaDiariaView from './components/HojaDiariaView';
 import SupabaseConfigModal from './components/SupabaseConfigModal';
 import LoginView from './components/LoginView';
+import PorEnviar from './components/PorEnviar';
+import { porEnviar } from './lib/sinSenal';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import {
   getSupabaseConfig,
@@ -16,6 +18,16 @@ import {
 } from './lib/supabase';
 import { fetchHonorarios, saveHonorarios } from './lib/consultas';
 import { tabsDe, usuarioDeSesion } from './lib/sesion';
+
+/** La sesión de Supabase guardada en el teléfono (aunque haya vencido). */
+const sesionGuardada = () => {
+  try {
+    const clave = Object.keys(localStorage).find(k => /^sb-.+-auth-token$/.test(k));
+    return clave ? JSON.parse(localStorage.getItem(clave)) : null;
+  } catch {
+    return null;
+  }
+};
 
 export default function App() {
   // Tema
@@ -78,11 +90,14 @@ export default function App() {
     }
     let cancelled = false;
     client.auth.getSession().then(async ({ data }) => {
-      const user = await usuarioDeSesion(data?.session?.user);
+      // Sin señal una sesión vencida no se puede renovar, pero sigue guardada en el teléfono:
+      // se usa para abrir la app en la guardia (se renueva sola al volver la señal)
+      const authUser = data?.session?.user || sesionGuardada()?.user;
+      const user = await usuarioDeSesion(authUser);
       if (cancelled) return;
-      // Sesión sin perfil (cuenta sin rol): cerrarla
-      if (data?.session && !user) client.auth.signOut();
-      setActiveUser(user);
+      // Sesión sin perfil (cuenta sin rol): cerrarla. undefined = no se pudo revisar (sin señal)
+      if (data?.session && user === null) client.auth.signOut();
+      setActiveUser(user || null);
       setAuthChecked(true);
     });
     // El inicio de sesión lo maneja LoginView; aquí solo el cierre (expiración u otra pestaña)
@@ -167,6 +182,8 @@ export default function App() {
 
   // Sesión
   const handleLogout = () => {
+    const n = porEnviar().length;
+    if (n && !window.confirm(`Tienes ${n} ${n === 1 ? 'registro' : 'registros'} sin enviar por falta de señal. Si cierras sesión no se enviarán hasta que vuelvas a entrar. ¿Cerrar sesión?`)) return;
     if (supabaseConfig.isConfigured) getClient()?.auth.signOut();
     setActiveUser(null);
     setDoctors([]);
@@ -201,6 +218,7 @@ export default function App() {
       />
 
       <main className="workspace">
+        <PorEnviar onNotify={addToast} />
         {activeTab === 'captura' && (
           <CaptureView
             doctors={doctors}
