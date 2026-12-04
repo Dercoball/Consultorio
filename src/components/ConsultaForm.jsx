@@ -147,7 +147,12 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [diagnosticosPrevios, setDiagnosticosPrevios] = useState([]);
   // Con medicoFijo (un médico capturando) el registro siempre va a su nombre
   const [doctorTextLibre, setDoctorText] = useState(init.doctorText);
-  const doctorText = medicoFijo || doctorTextLibre;
+  // Si solo hay una médica activa (la clínica hoy), se llena sola: un paso menos en cada paciente
+  const unicaMedica = (() => {
+    const activos = doctors.filter(d => d.is_active !== false);
+    return activos.length === 1 ? activos[0].full_name : '';
+  })();
+  const doctorText = medicoFijo || doctorTextLibre || (isEdit ? '' : unicaMedica);
   const [visita, setVisita] = useState(init.visita);
   const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
   const [tipoPago, setTipoPago] = useState(init.tipoPago);
