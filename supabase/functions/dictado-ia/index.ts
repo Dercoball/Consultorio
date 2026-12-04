@@ -4,7 +4,7 @@
 // La clave de DeepSeek vive aquí (secreto de Supabase), nunca en la página de GitHub Pages.
 // Solo responde a usuarios con sesión iniciada en la app.
 //
-// Publicar:  npx supabase functions deploy dictado-ia
+// Publicar:  npm run deploy:dictado  (sube la función y la clave)
 // Clave:     npx supabase secrets set DEEPSEEK_API_KEY=sk-...
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
