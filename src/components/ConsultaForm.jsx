@@ -9,7 +9,8 @@ import {
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
 import DictadoButton from './DictadoButton';
-import { interpretarDictado, separarPacientes } from '../lib/dictado';
+import { interpretarDictado, interpretarConIA, separarPacientes } from '../lib/dictado';
+import { getClient } from '../lib/supabase';
 import LoteDictado from './LoteDictado';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
@@ -341,12 +342,25 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       setSutura(true);
       setPuntos(n);
       lleno('extras', `Sutura: ${n} ${n === 1 ? 'punto' : 'puntos'}`);
+    } else if (d.puntos === 0 && sutura) {
+      setSutura(false); // "quítale la sutura"
+      lleno('extras', 'Sin sutura');
+    }
+    if (d.diasHosp === 0 && (hosp || diasEstancia > 1)) {
+      setHosp(false); // "quítale la hospitalización"
+      setDiasEstancia(1);
+      lleno('extras', 'Sin hospitalización por día');
     }
     if (d.diasHosp) {
       // Ingreso hospitalario: días que estuvo; cualquier otro tipo: hospitalización por día
       if ((d.tipo ?? tipo) === 'hospitalizacion') setDiasEstancia(Math.min(d.diasHosp, MAX_DIAS_HOSP + 1));
       else { setHosp(true); setDias(Math.min(d.diasHosp, MAX_DIAS_HOSP)); }
       lleno('extras', `Hospitalización: ${d.diasHosp} ${d.diasHosp === 1 ? 'día' : 'días'}`);
+    }
+    if (d.quitarProcedimientos?.length) {
+      const claveDe = (x) => (typeof x === 'string' ? x : x.clave);
+      setProcedimientos(list => list.filter(x => !d.quitarProcedimientos.includes(claveDe(x))));
+      lleno('extras', `Sin: ${d.quitarProcedimientos.map(procedimientoNombre).join(', ')}`);
     }
     if (d.procedimientos?.length) {
       const claveDe = (x) => (typeof x === 'string' ? x : x.clave);
@@ -364,15 +378,22 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
   // Un paciente dictado llena el formulario; varios (cada uno empieza con "folio") van
   // a la lista para revisarlos y guardarlos todos juntos (solo en captura nueva).
-  const aplicarDictado = (texto) => {
+  // Primero con IA (entiende correcciones libres); si no responde, con palabras clave.
+  const aplicarDictado = async (texto) => {
     const opciones = { diagnosticos: diagnosticosPrevios };
-    const pacientes = isEdit || preset ? [texto] : separarPacientes(texto);
-    if (pacientes.length > 1) {
-      const nuevos = pacientes.map((t, i) => ({ id: `${Date.now()}-${i}`, d: interpretarDictado(t, opciones), texto: t }));
+    const varios = !(isEdit || preset);
+    const tramos = varios ? separarPacientes(texto) : [texto];
+    const conIA = await interpretarConIA(texto, { cliente: getClient(), varios, procedimientos: PROCEDIMIENTOS, ...opciones });
+    const pacientes = conIA || tramos.map(t => interpretarDictado(t, opciones));
+    const sinIA = conIA ? [] : ['(sin IA)'];
+    if (varios && pacientes.length > 1) {
+      // Lo que se dictó de cada uno: el tramo si coincide la cuenta, si no todo el dictado
+      const nuevos = pacientes.map((d, i) => ({ id: `${Date.now()}-${i}`, d, texto: tramos.length === pacientes.length ? tramos[i] : texto }));
       setLote(l => [...l, ...nuevos]);
-      return [`${nuevos.length} pacientes, en la lista de abajo`];
+      return [`${nuevos.length} pacientes, en la lista de abajo`, ...sinIA];
     }
-    return llenarFormulario(interpretarDictado(texto, opciones));
+    const llenos = llenarFormulario(pacientes.at(-1) || {});
+    return llenos.length ? [...llenos, ...sinIA] : llenos;
   };
 
   // ---- Lote dictado: varios pacientes de una vez ----

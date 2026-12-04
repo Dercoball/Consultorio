@@ -19,6 +19,7 @@ export default function DictadoButton({ onTexto }) {
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState(''); // lo que se entendió o el error
   const [avisoError, setAvisoError] = useState(false);
+  const [pensando, setPensando] = useState(false); // esperando a que se interprete lo dictado
   const btnRef = useRef(null);
   const recRef = useRef(null);
   const baseRef = useRef(''); // lo dictado en las sesiones anteriores del mismo dictado
@@ -71,9 +72,17 @@ export default function DictadoButton({ onTexto }) {
       if (!errorRef.current) avisar(ERRORES['no-speech'], true);
       return;
     }
-    const llenos = onTextoRef.current(dicho) || [];
-    if (llenos.length) avisar(`Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
-    else avisar('No reconocí ningún dato. Usa palabras como "paciente", "diagnóstico", "34 años".', true);
+    setPensando(true);
+    avisar('');
+    // onTexto puede tardar (la IA): mientras, se muestra "Interpretando…"
+    Promise.resolve()
+      .then(() => onTextoRef.current(dicho))
+      .then((llenos = []) => {
+        if (llenos.length) avisar(`Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
+        else avisar('No reconocí ningún dato. Usa palabras como "paciente", "diagnóstico", "34 años".', true);
+      })
+      .catch(() => avisar('No se pudo interpretar el dictado. Intenta de nuevo.', true))
+      .finally(() => setPensando(false));
   };
 
   // Una sesión del reconocedor. El navegador corta solo tras un silencio: si en esa sesión
@@ -136,7 +145,7 @@ export default function DictadoButton({ onTexto }) {
   return (
     <div className={`dictado ${escuchando ? 'is-on' : ''}`}>
       <button ref={btnRef} type="button" className={`btn ${escuchando ? 'btn-primary' : ''} dictado-btn`}
-        onClick={escuchando ? terminar : empezar} aria-pressed={escuchando} aria-keyshortcuts="Alt+G" title="Alt+G">
+        onClick={escuchando ? terminar : empezar} disabled={pensando} aria-pressed={escuchando} aria-keyshortcuts="Alt+G" title="Alt+G">
         {escuchando ? <Square size={14} aria-hidden="true" /> : <Mic size={16} aria-hidden="true" />}
         {escuchando ? 'Terminar dictado' : 'Dictar'}
       </button>
@@ -145,8 +154,9 @@ export default function DictadoButton({ onTexto }) {
           ? <span className={escuchando ? '' : 'muted'}>“{texto}”</span>
           : escuchando
             ? <span className="muted">Escuchando… di los datos y toca Terminar. Para varios pacientes, empieza cada uno con “folio”.</span>
-            : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, repite el dato. Alt+G para dictar.</span>}
-        {aviso && !escuchando && <span className={`dictado-aviso ${avisoError ? 'is-error' : ''}`}>{aviso}</span>}
+            : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, di “no, perdón” y el dato correcto. Alt+G para dictar.</span>}
+        {pensando && <span className="dictado-aviso">Interpretando lo dictado…</span>}
+        {aviso && !escuchando && !pensando && <span className={`dictado-aviso ${avisoError ? 'is-error' : ''}`}>{aviso}</span>}
         <details className="dictado-ayuda">
           <summary>¿Qué puedo decir?</summary>
           <ul>
@@ -162,7 +172,9 @@ export default function DictadoButton({ onTexto }) {
             <li><b>folio</b> y el número, o <b>sin folio</b></li>
           </ul>
           <p><b>Varios pacientes de una vez:</b> empieza cada uno con “folio” y su número (o “sin folio”, o “siguiente paciente”). Al terminar verás la lista para guardarlos todos juntos.</p>
-          <p>El orden no importa. Si te equivocas, repite el dato: se queda el último. Puedes dictar por partes.</p>
+          <p><b>Si te equivocas, corrígete hablando:</b> “sutura 5 puntos, no no, ponle 3”, “diagnóstico faringitis, perdón, otitis”, “34 años, digo 43”. Sirven “no, perdón”, “corrígelo”, “mejor”, “más bien”, “quise decir”, “cámbialo a”, “ponle”…</p>
+          <p><b>Para quitar algo:</b> “quítale la sutura”, “ya no lleva certificado médico”, “sin hospitalización”.</p>
+          <p>El orden no importa; si repites un dato se queda el último. Puedes dictar por partes.</p>
         </details>
       </div>
     </div>
