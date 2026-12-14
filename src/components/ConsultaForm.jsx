@@ -492,11 +492,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const tipoDeLote = tipoLote ?? tipo;
 
   /** Registro listo para guardar a partir de lo dictado, con lo que le falta. */
-  const armarRegistro = (d, foliosDelLote) => {
+  const armarRegistro = (d) => {
     const faltan = [];
     const folioR = d.sinFolio ? SIN_FOLIO : (d.folio || '');
     if (!folioR) faltan.push('folio');
-    else if (!esSinFolio(folioR) && foliosDelLote.filter(f => f === folioR).length > 1) faltan.push('folio repetido en la lista');
     if (!d.paciente) faltan.push('nombre');
     const doc = d.medico && !medicoFijo
       ? resolveDoctor(d.medico, activeDoctors)
@@ -528,10 +527,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     return { datos, faltan };
   };
 
-  const filasLote = (() => {
-    const folios = lote.map(f => (f.d.sinFolio ? SIN_FOLIO : f.d.folio || ''));
-    return lote.map(f => ({ ...f, ...armarRegistro(f.d, folios) }));
-  })();
+  const filasLote = lote.map(f => ({ ...f, ...armarRegistro(f.d) }));
 
   const guardarLote = async () => {
     if (guardandoLote) return;

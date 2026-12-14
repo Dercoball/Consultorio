@@ -48,10 +48,8 @@ ALTER TABLE public.consultas ADD CONSTRAINT consultas_tipo_check CHECK (tipo IN 
 INSERT INTO public.honorarios (tipo, monto) VALUES ('ayudantia', 800)
 ON CONFLICT (tipo) DO UPDATE SET monto = EXCLUDED.monto, updated_at = NOW();
 
--- "SIN FOLIO" se puede repetir; los demás folios siguen siendo únicos
+-- Los folios se pueden repetir (ver supabase_folio_repetido.sql)
 DROP INDEX IF EXISTS public.uq_consultas_folio;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_consultas_folio ON public.consultas (LOWER(folio))
-    WHERE UPPER(TRIM(folio)) <> 'SIN FOLIO';
 
 -- Estado del registro: 'pendiente' mientras el paciente sigue en la clínica
 -- (aún no se sabe si fue corta estancia u hospitalización), 'terminado' al irse

@@ -529,10 +529,6 @@ export const fetchPendientes = async () => {
 export const SIN_FOLIO = 'SIN FOLIO';
 export const esSinFolio = (folio) => String(folio || '').trim().toUpperCase() === SIN_FOLIO;
 
-const folioDuplicado = (folio) => `El folio ${folio} ya está capturado.`;
-const folioRepetido = (rows, folio, id = null) => !esSinFolio(folio)
-  && rows.some(c => c.id !== id && c.folio.toLowerCase() === folio.toLowerCase());
-
 export const createConsulta = async (consulta) => {
   const folio = consulta.folio.trim();
   const client = getClient();
@@ -540,7 +536,6 @@ export const createConsulta = async (consulta) => {
     try {
       const { data, error } = await client.from('consultas').insert([{ ...consulta, folio }]).select().single();
       if (!error && data) return { success: true, data };
-      if (error?.code === '23505') return { success: false, error: folioDuplicado(folio) };
       return { success: false, error: error?.message };
     } catch (e) {
       return { success: false, error: e.message };
@@ -548,9 +543,6 @@ export const createConsulta = async (consulta) => {
   }
 
   const rows = readDemo();
-  if (folioRepetido(rows, folio)) {
-    return { success: false, error: folioDuplicado(folio) };
-  }
   const nueva = { ...consulta, folio, id: newId('c'), created_at: new Date().toISOString() };
   rows.push(nueva);
   writeDemo(rows);
@@ -568,16 +560,12 @@ export const updateConsulta = async (id, fields) => {
     try {
       const { data, error } = await client.from('consultas').update(clean).eq('id', id).select().single();
       if (!error) return { success: true, data };
-      if (error?.code === '23505') return { success: false, error: folioDuplicado(clean.folio) };
       return { success: false, error: error?.message };
     } catch (e) {
       return { success: false, error: e.message };
     }
   }
   const rows = readDemo();
-  if (clean.folio && folioRepetido(rows, clean.folio, id)) {
-    return { success: false, error: folioDuplicado(clean.folio) };
-  }
   const next = rows.map(c => (c.id === id ? { ...c, ...clean } : c));
   writeDemo(next);
   return { success: true, data: next.find(c => c.id === id) };

@@ -21,8 +21,8 @@ CREATE TABLE IF NOT EXISTS public.consultas (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT TIMEZONE('utc'::text, NOW()) NOT NULL
 );
 
--- El folio no se puede repetir (sin distinguir mayúsculas)
-CREATE UNIQUE INDEX IF NOT EXISTS uq_consultas_folio ON public.consultas (LOWER(folio));
+-- El folio se puede repetir; el índice solo agiliza las búsquedas
+CREATE INDEX IF NOT EXISTS idx_consultas_folio ON public.consultas (LOWER(folio));
 CREATE INDEX IF NOT EXISTS idx_consultas_fecha ON public.consultas (fecha);
 CREATE INDEX IF NOT EXISTS idx_consultas_doctor ON public.consultas (doctor_name);
 

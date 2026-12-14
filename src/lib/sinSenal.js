@@ -35,13 +35,8 @@ export const alCambiarCola = (fn) => {
   return () => window.removeEventListener(EVENTO, fn);
 };
 
-const esSinFolio = (folio) => /^sin folio$/i.test(String(folio || '').trim());
-
 const encolar = (datos) => {
   const cola = porEnviar();
-  if (!esSinFolio(datos.folio) && cola.some(x => x.datos.folio === datos.folio)) {
-    return { success: false, error: `El folio ${datos.folio} ya está guardado en el teléfono, por enviar.` };
-  }
   cola.push({ id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, datos, error: null });
   guardarCola(cola);
   return { success: true, data: datos, enTelefono: true };
@@ -101,7 +96,7 @@ export const enviarPorEnviar = async () => {
   return enviados;
 };
 
-/** Cambia el folio de uno que no se pudo enviar (folio repetido) y lo reintenta. */
+/** Cambia el folio de uno que no se pudo enviar y lo reintenta. */
 export const cambiarFolio = (id, folio) => {
   guardarCola(porEnviar().map(x => (x.id === id ? { ...x, datos: { ...x.datos, folio }, error: null } : x)));
   return enviarPorEnviar();

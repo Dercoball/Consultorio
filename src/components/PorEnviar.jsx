@@ -39,7 +39,7 @@ export default function PorEnviar({ onNotify }) {
   };
 
   const corregirFolio = (item) => {
-    const nuevo = window.prompt(`El folio ${item.datos.folio} ya existe. Escribe el folio correcto de ${item.datos.paciente}:`, item.datos.folio);
+    const nuevo = window.prompt(`Escribe el folio correcto de ${item.datos.paciente}:`, item.datos.folio);
     if (nuevo && nuevo.trim()) cambiarFolio(item.id, nuevo.trim().toUpperCase());
   };
 
