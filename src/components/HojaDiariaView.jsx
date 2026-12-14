@@ -85,10 +85,10 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
   const today = toISODate(new Date());
   const thisMonday = mondayOf(today);
   const [monday, setMonday] = useState(thisMonday);
-  // Un médico con sesión solo ve sus folios y no edita
+  // Un médico con sesión solo ve sus folios; los puede editar pero no eliminar
   const [medicoElegido, setMedico] = useState('');
   const medico = medicoSesion || medicoElegido;
-  const puedeEditar = !medicoSesion;
+  const puedeEliminar = !medicoSesion;
   const [consultas, setConsultas] = useState([]);
   const [preview, setPreview] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -191,7 +191,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
           <h2 className="week-title">Semana del {weekLabel(monday)}{medico && <span className="print-only">, {medico}</span>}</h2>
           <p className="muted">{conteo(rows)}</p>
         </div>
-        {puedeEditar && <div className="no-print">
+        {!medicoSesion && <div className="no-print">
           <label className="sr-only" htmlFor="hoja-medico">Médico</label>
           <select id="hoja-medico" className="form-select sm" value={medico} onChange={(e) => setMedico(e.target.value)}>
             <option value="">Todos los médicos</option>
@@ -207,7 +207,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
             {medicoSesion ? 'Aquí aparecen los folios que recepción te asigne, ordenados por fecha.' : 'Los registros de Captura aparecen aquí, ordenados por fecha.'}
           </div>
         ) : (
-          <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={puedeEditar ? handleDelete : null} onQuitar={quitar} />
+          <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={puedeEliminar ? handleDelete : null} onQuitar={quitar} />
         )}
       </section>
 
@@ -238,7 +238,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
             <div className="modal-header no-print">
               <div>
                 <h2 className="modal-title" id="hoja-preview-title">Vista previa de la hoja diaria</h2>
-                <p className="modal-sub">{puedeEditar ? 'Revisa y corrige los datos antes de imprimir.' : 'Revisa tus folios antes de imprimir.'}</p>
+                <p className="modal-sub">Revisa y corrige los datos antes de imprimir.</p>
               </div>
               <button className="btn-icon" onClick={() => setPreview(false)} aria-label="Cerrar"><X size={18} /></button>
             </div>
@@ -257,7 +257,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
                 </div>
                 {rows.length === 0
                   ? <p className="muted">Sin registros.</p>
-                  : <HojaTabla rows={rows} medico={medico} onEdit={puedeEditar ? setEditing : null} onDelete={puedeEditar ? handleDelete : null} onQuitar={quitar} />}
+                  : <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={puedeEliminar ? handleDelete : null} onQuitar={quitar} />}
               </div>
             </div>
             <div className="modal-footer no-print">
@@ -276,7 +276,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
       )}
 
       {/* Edición de un registro */}
-      {editing && puedeEditar && (
+      {editing && (
         <div className="modal-overlay modal-top" onClick={() => setEditing(null)}>
           <div className="modal edit-modal" role="dialog" aria-modal="true" aria-label={`Editar folio ${editing.folio}`} onClick={(e) => e.stopPropagation()}>
             <ConsultaForm
@@ -284,6 +284,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
               doctors={doctors}
               honorarios={honorarios}
               editing={editing}
+              medicoFijo={medicoSesion}
               onSaved={() => { setEditing(null); load(); }}
               onCancel={() => setEditing(null)}
               onNotify={onNotify}
