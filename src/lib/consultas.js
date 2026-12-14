@@ -335,6 +335,9 @@ export const observacionesDe = (c) => {
 /** El registro sale en la hoja diaria (se puede quitar de ella sin sacarlo de la nómina). */
 export const enHoja = (c) => c?.en_hoja !== false;
 
+/** Las cirugías programadas nunca van en la hoja diaria; solo se pagan en la nómina. */
+export const vaEnHojaDiaria = (c) => c?.tipo !== 'cirugia_programada';
+
 /** Un registro queda pendiente mientras el paciente no se ha ido (aún no se sabe si fue corta estancia u hospitalización). */
 export const esPendiente = (c) => c?.estado === 'pendiente';
 
