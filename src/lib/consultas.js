@@ -335,8 +335,12 @@ export const observacionesDe = (c) => {
 /** El registro sale en la hoja diaria (se puede quitar de ella sin sacarlo de la nómina). */
 export const enHoja = (c) => c?.en_hoja !== false;
 
-/** Las cirugías e ingresos programados nunca van en la hoja diaria; solo se pagan en la nómina. */
-const FUERA_DE_HOJA = ['cirugia_programada', 'ingreso_programado'];
+/**
+ * Nunca van en la hoja diaria (solo se pagan en la nómina): cirugías e ingresos
+ * programados, y los "sin tipo de pago", que son procedimientos (por ejemplo una
+ * RCP) a pacientes que el médico no vio en consulta.
+ */
+const FUERA_DE_HOJA = ['cirugia_programada', 'ingreso_programado', SIN_PAGO];
 export const vaEnHojaDiaria = (c) => !FUERA_DE_HOJA.includes(c?.tipo);
 
 /** Un registro queda pendiente mientras el paciente no se ha ido (aún no se sabe si fue corta estancia u hospitalización). */

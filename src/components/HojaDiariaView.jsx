@@ -115,7 +115,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
     ...consultas.map(c => c.doctor_name),
     ...doctors.filter(d => d.is_active !== false).map(d => d.full_name),
   ])].sort((a, b) => a.localeCompare(b, 'es'));
-  // Las cirugías e ingresos programados no salen en la hoja diaria (siguen en la nómina)
+  // Cirugías e ingresos programados y "sin tipo de pago" no salen en la hoja diaria (siguen en la nómina)
   const delMedico = (medico ? consultas.filter(c => c.doctor_name === medico) : consultas).filter(vaEnHojaDiaria);
   // Los quitados de la hoja no salen en la vista, la impresión ni el Excel, pero siguen en la nómina
   const rows = delMedico.filter(enHoja);
