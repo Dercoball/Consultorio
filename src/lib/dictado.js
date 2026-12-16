@@ -35,7 +35,7 @@ const CLAVES = [
   { campo: 'paciente', re: /\b(paciente|nombre)\b/g },
   { campo: 'diagnostico', re: /\b(diagnostico|dx)\b/g },
   { campo: 'medico', re: /(?<!certificado )\b(doctora?|dra?|medic[oa])\b/g }, // "certificado médico" es procedimiento
-  { campo: null, re: /\b(sexo|edad|visita|tipo de pago|tipo|procedimientos?)\b/g }, // solo cortan; su valor lo leen los detectores
+  { campo: null, re: /\b(fecha|sexo|edad|visita|tipo de pago|tipo|procedimientos?)\b/g }, // solo cortan; su valor lo leen los detectores
 ];
 
 // Procedimientos del tabulador (claves de PROCEDIMIENTOS en consultas.js), como se dicen.
@@ -59,8 +59,50 @@ const PROCS_DICHOS = [
   { clave: 'ferula', re: /\b(colocacion de )?ferula\b/g },
 ];
 
+// Fechas: "fecha 15 12 26", "fecha 15 de diciembre", "15 de diciembre del 2026", "fecha ayer"
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const MES = `(\\d{1,2}|${MESES.join('|')}|setiembre)`;
+const ANIO = '(?:[\\s/.-]+(?:de(?:l)?\\s+)?(?:ano\\s+)?(\\d{4}|\\d{2}))?';
+const FECHA_NUM = new RegExp(`\\bfecha\\s+(?:(?:es|de|del|el|dia)\\s+)*${NUM}[\\s/.-]+(?:de\\s+)?${MES}${ANIO}\\b`, 'g');
+const FECHA_MES = new RegExp(`\\b(?:fecha\\s+(?:(?:es|de|del|el|dia)\\s+)*)?${NUM}\\s+de\\s+(${MESES.join('|')}|setiembre)${ANIO}\\b`, 'g');
+// Sin decir "fecha": "Pablo Zacarías 15 12 26 55 años" (día mes año, con el año para no confundirla)
+const FECHA_SUELTA = /(?<!\bfolio\s+)(?<!\d\s*)\b(\d{1,2})[\s/.-]+(\d{1,2})[\s/.-]+(\d{4}|\d{2})\b(?!\s*(?:anos?|mes|meses|puntos?|dias?)\b)/g;
+const FECHA_REL = /\bfecha\s+(?:(?:es|de|del)\s+)*(hoy|ayer|antier|anteayer|antes de ayer)\b/g;
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoLocal = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const hoyISO = () => isoLocal(new Date());
+
+/** Día, mes y año dichos → "AAAA-MM-DD"; sin año, el más reciente que no sea futuro. Fecha inválida o futura: null. */
+const armarFecha = (diaDicho, mesDicho, anioDicho, hoy) => {
+  const dia = aNumero(diaDicho);
+  const mes = /^\d+$/.test(mesDicho) ? Number(mesDicho) : (mesDicho === 'setiembre' ? 9 : MESES.indexOf(mesDicho) + 1);
+  const anioHoy = Number(hoy.slice(0, 4));
+  let anio = anioDicho ? Number(anioDicho) : anioHoy;
+  if (anio < 100) anio += 2000;
+  const valida = (a) => {
+    const d = new Date(a, mes - 1, dia);
+    return d.getMonth() === mes - 1 && d.getDate() === dia ? isoLocal(d) : null;
+  };
+  let iso = valida(anio);
+  if (iso && !anioDicho && iso > hoy) iso = valida(anio - 1);
+  return iso && iso <= hoy ? iso : null;
+};
+const fechaRelativa = (palabra, hoy) => {
+  const d = new Date(`${hoy}T12:00:00`);
+  d.setDate(d.getDate() - (palabra === 'hoy' ? 0 : palabra === 'ayer' ? 1 : 2));
+  return isoLocal(d);
+};
+
+// "Hospitalización" sola (sin días) es el tipo de pago: ingreso hospitalario.
+// No cuenta en "2 días de hospitalización", "hospitalización 3 días" ni "sin hospitalización".
+const HOSP_SOLA = new RegExp(`(?<!\\bdias? (?:de )?)(?<!\\bcorta )\\b(?:hospitalizacion|hospitalizad[oa]|se hospitaliza|se interna|internamiento)\\b(?!\\s+(?:de\\s+|por\\s+)?${NUM}\\s+dias?\\b)`, 'g');
+
 // Valores que se reconocen en cualquier parte del dictado
 const DETECTORES = [
+  { campo: 'fecha', re: FECHA_NUM, valor: (m, hoy) => armarFecha(m[1], m[2], m[3], hoy) },
+  { campo: 'fecha', re: FECHA_MES, valor: (m, hoy) => armarFecha(m[1], m[2], m[3], hoy) },
+  { campo: 'fecha', re: FECHA_SUELTA, valor: (m, hoy) => armarFecha(m[1], m[2], m[3], hoy) },
+  { campo: 'fecha', re: FECHA_REL, valor: (m, hoy) => fechaRelativa(m[1], hoy) },
   // Sin "niño/niña": Niño es apellido y cortaría el nombre del paciente
   { campo: 'sexo', re: /\b(masculino|hombre)\b/g, valor: () => 'M' },
   { campo: 'sexo', re: /\b(femenino|mujer)\b/g, valor: () => 'F' },
@@ -79,6 +121,7 @@ const DETECTORES = [
   { campo: 'tipo', re: /\bingreso hospitalario\b/g, valor: () => 'hospitalizacion' },
   { campo: 'tipo', re: /\bingreso programado\b/g, valor: () => 'ingreso_programado' },
   { campo: 'tipo', re: /\bayudantia\b/g, valor: () => 'ayudantia' },
+  { campo: 'tipo', re: HOSP_SOLA, valor: () => 'hospitalizacion', hospSola: true },
   // "2 días de hospitalización", "hospitalizado 3 días", "estancia de 2 días" (no "corta estancia")
   { campo: 'diasHosp', re: new RegExp(`\\b${NUM}\\s+dias?\\s+(?:de\\s+)?(?:hospitalizacion|hospitalizad[oa]|internad[oa]|estancia)\\b`, 'g'),
     valor: (m) => aNumero(m[1]) },
@@ -104,6 +147,12 @@ const CORRECCION = new RegExp(`\\b(?:${[
 // Quitar algo ya dicho: "quítale la sutura", "ya no lleva certificado médico", "sin hospitalización"
 const QUITAR_ANTES = /(?:\b(?:quita\w*|borra\w*|elimina\w*|cancela\w*|ya no(?: lleva| tiene| hubo)?|no lleva|no tiene|no hubo|sin))\s+(?:(?:el|la|los|las|lo|le|de|del|un|una|tambien|lo de)\s+)*$/;
 const quitado = (p, en) => QUITAR_ANTES.test(p.slice(Math.max(0, en - 40), en));
+// Dónde empieza "quítale la…" / "sin…": ahí se corta el dato anterior ("cefalea sin hospitalización" → CEFALEA)
+const inicioQuitar = (p, en) => {
+  const desde = Math.max(0, en - 40);
+  const m = p.slice(desde, en).match(QUITAR_ANTES);
+  return m ? desde + m.index : en;
+};
 
 // Tras una corrección: "…no, ponle 3" (número solo, sin "puntos" / "años" / "días")
 const NUMERO_SOLO = new RegExp(`^(?:(?:a|que|sean?|son|eran?|es|el|la|de|en|por|tiene|tenia)\\s+)*${NUM}\\b(?!\\s+(?:anos?|mes|meses|puntos?|dias?)\\b)`);
@@ -122,6 +171,21 @@ const formatoFolio = (s) => {
   const m = t.match(/^([A-Z])[\s-]?(\d+)$/);
   if (m) return `${m[1]}-${m[2]}`;
   return t.replace(/(\d)\s+(?=\d)/g, '$1');
+};
+
+/**
+ * Separa el folio de lo que se dijo después: "407 Pablo Zacarías" → { codigo: "407", resto: "Pablo Zacarías" }.
+ * Folio = una letra opcional ("B", "be") y números. Si no empieza así, todo es folio.
+ */
+const separarFolio = (valor) => {
+  const letras = Object.keys(LETRAS).join('|');
+  const m = plano(valor).match(new RegExp(`^(?:(?:[a-z]|${letras})(?:\\s*-\\s*|\\s+)?)?\\d+(?:[\\s-]+\\d+)*(?:-?[a-z](?![a-z]))?`));
+  if (!m) return { codigo: valor, resto: '' };
+  // Sin muletillas sueltas: "folio 2003 no, perdón, folio 2004" no es un paciente llamado "No"
+  const resto = limpiar(valor.slice(m[0].length))
+    .replace(/^(?:(?:paciente|nombre|es|de|del|el|la|no|si|sí|este|eh|y|o)\b\s*)+/i, '')
+    .replace(/(?:\s*\b(?:no|si|sí|este|eh|y|o))+$/i, '');
+  return { codigo: valor.slice(0, m[0].length), resto: /[a-záéíóúñ]{3}/i.test(resto) ? resto : '' };
 };
 
 /** Letras distintas entre dos textos (distancia de Levenshtein). */
@@ -170,10 +234,10 @@ const tituloPersona = (s) => limpiar(s).toLowerCase().replace(/(^|\s)(\S)/g, (_,
 /**
  * Interpreta el texto dictado.
  * @param {string} texto lo que reconoció el navegador
- * @param {{ diagnosticos?: string[] }} opciones diagnósticos del catálogo para escribirlos igual
- * @returns {{ folio?, sinFolio?, paciente?, medico?, sexo?, edad?, diagnostico?, visita?, puntos?, tipo?, diasHosp?, procedimientos?: string[] }}
+ * @param {{ diagnosticos?: string[], hoy?: string }} opciones diagnósticos del catálogo para escribirlos igual; hoy "AAAA-MM-DD"
+ * @returns {{ folio?, sinFolio?, fecha?, paciente?, medico?, sexo?, edad?, diagnostico?, visita?, puntos?, tipo?, diasHosp?, procedimientos?: string[] }}
  */
-export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
+export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } = {}) => {
   const original = String(texto || '');
   const p = plano(original);
   const res = {};
@@ -186,8 +250,11 @@ export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
       // "quítale la sutura" / "sin hospitalización": se quita (0) en lugar de llenarse
       const fuera = (d.campo === 'puntos' || d.campo === 'diasHosp') && quitado(p, m.index);
       if (d.soloQuitar && !fuera) continue;
-      hallados.push({ campo: d.campo, en: m.index, valor: fuera ? 0 : d.valor(m) });
-      marcas.push(m.index);
+      if (d.hospSola && quitado(p, m.index)) continue; // "sin hospitalización" no es ingreso
+      const valor = fuera ? 0 : d.valor(m, hoy);
+      if (d.campo === 'fecha' && !valor) continue; // fecha que no existe o futura
+      hallados.push({ campo: d.campo, en: m.index, valor });
+      marcas.push(fuera ? inicioQuitar(p, m.index) : m.index);
     }
   }
 
@@ -200,8 +267,9 @@ export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
       const fin = m.index + m[0].length;
       if (tomados.some(([a, b]) => m.index < b && fin > a)) continue;
       tomados.push([m.index, fin]);
-      procs.push({ clave: pr.clave, en: m.index, fuera: quitado(p, m.index) });
-      marcas.push(m.index);
+      const fuera = quitado(p, m.index);
+      procs.push({ clave: pr.clave, en: m.index, fuera });
+      marcas.push(fuera ? inicioQuitar(p, m.index) : m.index);
     }
   }
   if (procs.length) {
@@ -223,6 +291,13 @@ export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
     for (const m of p.matchAll(c.re)) {
       marcas.push(m.index);
       if (c.campo) aperturas.push({ campo: c.campo, desde: m.index + m[0].length });
+    }
+  }
+  // Sin decir "folio": si empieza con el número ("407 Pablo Zacarías…"), ese es el folio
+  if (!aperturas.some(a => a.campo === 'folio') && !/\bsin folio\b/.test(p)) {
+    const inicio = p.match(/^\s*(?:(?:el|es|este)\s+)*/)[0].length;
+    if (/^(?:[a-z]\s*-?\s*)?\d/.test(p.slice(inicio)) && !hallados.some(h => h.en === inicio)) {
+      aperturas.push({ campo: 'folio', desde: inicio });
     }
   }
 
@@ -256,8 +331,20 @@ export const interpretarDictado = (texto, { diagnosticos = [] } = {}) => {
       .replace(/^(?:(?:es|de|del|el|la)\s+)+/i, '')
       .replace(/(?:\s+(?:de|del|con|y|es|el|la|sexo|edad))+$/i, '');
     if (!valor) continue;
-    if (campo === 'folio') res.folio = formatoFolio(valor);
-    else if (campo === 'paciente') res.paciente = tituloPersona(valor);
+    if (campo === 'folio') {
+      // "folio 407 Pablo Zacarías Galván": el folio es solo el número (con su letra);
+      // el nombre que sigue sin decir "paciente" es el del paciente
+      let { codigo, resto } = separarFolio(valor);
+      // "folio 408 15 12 26": los tres últimos números son la fecha si forman una válida
+      const g = plano(codigo).trim().split(/\s+/);
+      const fechaPegada = g.length >= 4 && /^\d+$/.test(g.at(-4)) && armarFecha(g.at(-3), g.at(-2), g.at(-1), hoy);
+      if (fechaPegada && g.slice(-3).every(x => /^\d+$/.test(x))) {
+        codigo = codigo.trim().split(/\s+/).slice(0, -3).join(' ');
+        if (!res.fecha) res.fecha = fechaPegada;
+      }
+      res.folio = formatoFolio(codigo);
+      if (resto && !aperturas.some(a => a.campo === 'paciente' && a.desde > desde)) res.paciente = tituloPersona(resto);
+    } else if (campo === 'paciente') res.paciente = tituloPersona(valor);
     else if (campo === 'medico') res.medico = valor;
     else if (campo === 'diagnostico') {
       // Varios diagnósticos: "faringitis más otitis" → "FARINGITIS + OTITIS"; si está en el catálogo, se escribe igual
@@ -307,11 +394,16 @@ const entero = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round
  * Lo que devolvió la IA, con la misma forma que interpretarDictado. Solo se aceptan
  * campos y valores conocidos: nada raro llega al formulario.
  */
-const limpiarIA = (x, { diagnosticos, procedimientos }) => {
+const limpiarIA = (x, { diagnosticos, procedimientos, hoy }) => {
   if (!x || typeof x !== 'object') return {};
   const d = {};
   if (x.sinFolio === true) d.sinFolio = true;
   else if (x.folio) d.folio = formatoFolio(String(x.folio));
+  const f = String(x.fecha ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (f) {
+    const iso = armarFecha(String(Number(f[3])), String(Number(f[2])), f[1], hoy);
+    if (iso) d.fecha = iso;
+  }
   if (x.paciente) d.paciente = tituloPersona(String(x.paciente));
   if (x.medico) d.medico = limpiar(String(x.medico)).replace(/^(doctora?|dra?\.?)\s+/i, '');
   if (x.sexo === 'M' || x.sexo === 'F') d.sexo = x.sexo;
@@ -338,18 +430,18 @@ const limpiarIA = (x, { diagnosticos, procedimientos }) => {
  * misma forma que interpretarDictado, o null si no se pudo (sin internet, sin sesión, la
  * función no está publicada…): entonces se usa el dictado sin IA.
  */
-export const interpretarConIA = async (texto, { cliente, varios = false, diagnosticos = [], procedimientos = [], espera = 15000 } = {}) => {
+export const interpretarConIA = async (texto, { cliente, varios = false, diagnosticos = [], procedimientos = [], hoy = hoyISO(), espera = 15000 } = {}) => {
   if (!cliente?.functions || !String(texto || '').trim()) return null;
   try {
     const tiempo = new Promise((_, no) => { setTimeout(() => no(new Error('tiempo')), espera); });
     const { data, error } = await Promise.race([
       cliente.functions.invoke('dictado-ia', {
-        body: { texto, varios, procedimientos: procedimientos.map(({ clave, nombre }) => ({ clave, nombre })) },
+        body: { texto, varios, hoy, procedimientos: procedimientos.map(({ clave, nombre }) => ({ clave, nombre })) },
       }),
       tiempo,
     ]);
     if (error || !Array.isArray(data?.pacientes)) return null;
-    const pacientes = data.pacientes.map(x => limpiarIA(x, { diagnosticos, procedimientos }))
+    const pacientes = data.pacientes.map(x => limpiarIA(x, { diagnosticos, procedimientos, hoy }))
       .filter(d => Object.keys(d).length);
     return pacientes.length ? pacientes : null;
   } catch {

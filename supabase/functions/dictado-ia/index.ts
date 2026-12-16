@@ -29,7 +29,7 @@ const TIPOS = {
   ayudantia: 'ayudantía',
 };
 
-const instrucciones = (procedimientos: { clave: string; nombre: string }[], varios: boolean) => `
+const instrucciones = (procedimientos: { clave: string; nombre: string }[], varios: boolean, hoy: string) => `
 Eres el asistente de captura de un consultorio médico en México. Recibes lo que una doctora
 dictó por voz (transcrito automáticamente, puede traer errores de reconocimiento y no trae
 puntuación) y devuelves los datos de ${varios ? 'cada paciente' : 'UN solo paciente'} en JSON.
@@ -52,9 +52,28 @@ se corrige: "no", "no no", "no perdón", "perdón", "disculpa", "me equivoqué",
 - "doctor Pérez, corrígelo, es la doctora Iñiguez" → médico Iñiguez
 Si quitan algo que ya se había dicho, devuélvelo vacío/0 en lugar de omitirlo.
 
+DÓNDE VA CADA COSA (el dictado no trae comas; sepáralo por el sentido, no por el orden):
+- Suele dictar así: "folio 407 Pablo Zacarías Galván fecha 15 12 26 edad 55 años sexo masculino
+  diagnóstico neumonía adquirida en la comunidad hospitalización". Ahí: folio "407", paciente
+  "Pablo Zacarías Galván", fecha 2026-12-15, edad "55", sexo "M", diagnóstico "NEUMONÍA ADQUIRIDA
+  EN LA COMUNIDAD" y tipo "hospitalizacion".
+- El folio es SOLO el código (números y a veces una letra). Las palabras que siguen al número
+  (un nombre de persona) son el paciente aunque no diga "paciente" o "nombre".
+- Palabras como "fecha", "edad", "sexo", "diagnóstico", "tipo" abren su dato y cierran el anterior:
+  nunca las metas dentro de otro campo.
+- A veces NO dice la palabra clave: "407 Pablo Zacarías Galván 15 12 26 55 años masculino neumonía".
+  Igual reconoce cada dato por su forma: el número del inicio es el folio, el nombre de persona es el
+  paciente, tres números día-mes-año son la fecha, "N años/meses" es la edad, y la enfermedad o
+  padecimiento (aunque no diga "diagnóstico") es el diagnóstico.
+- Un tipo de pago dicho al final ("hospitalización", "corta estancia", "nocturna") es el tipo, no
+  parte del diagnóstico.
+
 CAMPOS (omite los que no se dijeron, salvo que se hayan quitado):
-- folio: texto tal cual, letras en mayúscula; "be 2003" → "B-2003", "2003" → "2003".
+- folio: solo el código, letras en mayúscula; "be 2003" → "B-2003", "2003" → "2003".
 - sinFolio: true si dijo "sin folio".
+- fecha: "AAAA-MM-DD". Hoy es ${hoy}. Se dicta día, mes y año: "15 12 26" o "15 de diciembre del 26"
+  → 2026-12-15 (año de 2 cifras = 20xx; sin año, el más reciente que no sea futuro). "hoy", "ayer",
+  "antier" cuentan desde hoy. Nunca una fecha futura. Omítela si no la dijo.
 - paciente: nombre completo con mayúscula inicial ("Juan Pérez López").
 - sexo: "M" (masculino/hombre/niño) o "F" (femenino/mujer/niña).
 - edad: años como número en texto ("34"); si son meses, número + "M" ("3M"). "3 meses de evolución" NO es la edad.
@@ -62,6 +81,7 @@ CAMPOS (omite los que no se dijeron, salvo que se hayan quitado):
 - visita: "primera_vez" o "subsecuente" ("segunda vez" = subsecuente).
 - medico: solo el nombre/apellido del médico como lo dijo (sin "doctor"/"doctora").
 - tipo: una de ${Object.entries(TIPOS).map(([k, v]) => `"${k}" (${v})`).join(', ')}.
+  "hospitalización", "se hospitaliza", "se interna" sin días = "hospitalizacion"; "nocturna" = "nocturna".
 - puntos: número de puntos de sutura (sutura sin número = 1; quitada = 0).
 - diasHosp: número de días de hospitalización (quitada = 0).
 - procedimientos: lista de claves, solo de esta lista (quitado = no lo incluyas; si quitaron todos, []):
@@ -89,10 +109,12 @@ Deno.serve(async (req) => {
   const clave = Deno.env.get('DEEPSEEK_API_KEY');
   if (!clave) return responder({ error: 'Falta DEEPSEEK_API_KEY en los secretos de Supabase' }, 500);
 
-  let cuerpo: { texto?: string; varios?: boolean; procedimientos?: { clave: string; nombre: string }[] };
+  let cuerpo: { texto?: string; varios?: boolean; hoy?: string; procedimientos?: { clave: string; nombre: string }[] };
   try { cuerpo = await req.json(); } catch { return responder({ error: 'Cuerpo inválido' }, 400); }
   const texto = String(cuerpo.texto ?? '').trim().slice(0, 6000);
   if (!texto) return responder({ pacientes: [] });
+  // La fecha de hoy la manda el teléfono (hora de México); si no, la del servidor
+  const hoy = /^\d{4}-\d{2}-\d{2}$/.test(String(cuerpo.hoy)) ? String(cuerpo.hoy) : new Date().toISOString().slice(0, 10);
 
   const r = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
@@ -102,7 +124,7 @@ Deno.serve(async (req) => {
       temperature: 0,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: instrucciones(cuerpo.procedimientos ?? [], Boolean(cuerpo.varios)) },
+        { role: 'system', content: instrucciones(cuerpo.procedimientos ?? [], Boolean(cuerpo.varios), hoy) },
         { role: 'user', content: texto },
       ],
     }),

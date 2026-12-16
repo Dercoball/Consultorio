@@ -2310,10 +2310,11 @@ body:has(.modal-overlay) { overflow: hidden; }
 .dictado-aviso.is-error { color: var(--red); }
 
 /* Campos que acaba de llenar el dictado: se marcan unos segundos para revisarlos */
-.capture-form :is(#cap-folio, #cap-paciente, #cap-medico, #cap-edad, #cap-diagnostico, #cap-tipo, .capture-sexo, .capture-visita, .capture-extras) {
+.capture-form :is(#cap-folio, #cap-fecha, #cap-paciente, #cap-medico, #cap-edad, #cap-diagnostico, #cap-tipo, .capture-sexo, .capture-visita, .capture-extras) {
   transition: background-color .6s ease, box-shadow .6s ease;
 }
 .capture-form[data-dictado~="folio"] #cap-folio,
+.capture-form[data-dictado~="fecha"] #cap-fecha,
 .capture-form[data-dictado~="paciente"] #cap-paciente,
 .capture-form[data-dictado~="medico"] #cap-medico,
 .capture-form[data-dictado~="edad"] #cap-edad,
@@ -2326,6 +2327,9 @@ body:has(.modal-overlay) { overflow: hidden; }
   box-shadow: 0 0 0 2px var(--pen);
   border-radius: var(--r);
 }
+
+/* Fecha distinta a hoy: se conserva para las siguientes capturas */
+.fecha-aviso { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; color: var(--amber, var(--ink-2)); }
 
 /* Ayuda del dictado: lo que se puede decir */
 .dictado-ayuda { margin-top: 2px; }

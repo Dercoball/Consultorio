@@ -181,7 +181,9 @@ export default function DictadoButton({ onTexto, revisando = false }) {
             <li><b>sutura 5 puntos</b>, <b>2 días de hospitalización</b></li>
             <li>procedimientos: <b>férula</b>, <b>certificado médico</b>, <b>lavado ocular</b>, <b>sonda Foley</b>…</li>
             <li><b>folio</b> y el número, o <b>sin folio</b></li>
+            <li><b>fecha 15 12 26</b>, <b>fecha 15 de diciembre</b> o <b>fecha ayer</b>; se queda para los siguientes</li>
           </ul>
+          <p>Si se te pasa decir “folio”, “paciente” o “fecha”, igual se entiende: “407 Pablo Zacarías 15 12 26 55 años masculino…”.</p>
           <p><b>Varios pacientes de una vez:</b> empieza cada uno con “folio” y su número (o “sin folio”, o “siguiente paciente”). Al terminar verás la lista para guardarlos todos juntos.</p>
           <p><b>Si te equivocas, corrígete hablando:</b> “sutura 5 puntos, no no, ponle 3”, “diagnóstico faringitis, perdón, otitis”, “34 años, digo 43”. Sirven “no, perdón”, “corrígelo”, “mejor”, “más bien”, “quise decir”, “cámbialo a”, “ponle”…</p>
           <p><b>Para quitar algo:</b> “quítale la sutura”, “ya no lleva certificado médico”, “sin hospitalización”.</p>
