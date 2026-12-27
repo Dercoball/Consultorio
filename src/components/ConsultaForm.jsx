@@ -1,15 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sun, Moon, BedDouble, Scissors, CalendarCheck, Clock, AlertCircle, X, HeartHandshake, Hourglass, Ban } from 'lucide-react';
 import {
-  updateConsulta, fetchDiagnosticos, partesDiagnostico, detectTipo, isConsulta, calcularPago, construirConsulta,
-  TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, HORARIO_LABELS, VISITA_LABELS, SEXO_LABELS,
+  updateConsulta, fetchDiagnosticos, partesDiagnostico, calcularPago, construirConsulta,
+  TIPOS_PAGO, TIPO_LABELS, TIPO_NOTAS, VISITA_LABELS, SEXO_LABELS,
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
   SIN_PAGO, esSinPago, procedimientoNombre,
 } from '../lib/consultas';
 import { toISODate, addDays } from '../lib/payroll';
 import Combobox from './Combobox';
 import DictadoButton from './DictadoButton';
-import { interpretarDictado, interpretarConIA, separarPacientes } from '../lib/dictado';
+import { interpretarConSueltos, interpretarConIA, separarPacientes, sueltosSinIA } from '../lib/dictado';
 import { getClient } from '../lib/supabase';
 import { guardarConsulta, esErrorDeRed } from '../lib/sinSenal';
 import LoteDictado from './LoteDictado';
@@ -121,7 +121,7 @@ const initialState = (c, today, preset = null) => {
   if (!c) {
     return {
       folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
-      tipoPago: null, montoManual: null, programacion: false, programacionMonto: null, cirugiaProgramada: '', sutura: false, puntos: 1,
+      tipoPago: 'general', montoManual: null, programacion: false, programacionMonto: null, cirugiaProgramada: '', sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1, diasEstancia: 1,
       ...(preset || {}),
     };
@@ -141,8 +141,7 @@ const initialState = (c, today, preset = null) => {
     diagnostico: c.diagnostico || '',
     doctorText: c.doctor_name || '',
     visita: c.visita || 'primera_vez',
-    // General o nocturna elegida a mano (distinta a la que marca la hora) se conserva
-    tipoPago: isConsulta(c.tipo) && c.tipo === detectTipo(c.hora?.slice(0, 5)) ? null : c.tipo,
+    tipoPago: c.tipo || 'general',
     montoManual: String(Number(c.honorario) || 0),
     programacion: conProgramacion,
     programacionMonto: conProgramacion ? String((Number(c.monto_programacion) || 0) + cirugiaProc) : null,
@@ -160,7 +159,7 @@ const initialState = (c, today, preset = null) => {
 
 /**
  * Formulario de consulta. Sin `editing` captura una nueva; con `editing`
- * corrige una guardada (la hora original define consulta general o nocturna).
+ * corrige una guardada.
  */
 export default function ConsultaForm({ doctors, honorarios, editing = null, preset = null, banner = '', medicoFijo = null, onSaved, onCancel, onNotify, autoFocus = true }) {
   const today = toISODate(new Date());
@@ -191,7 +190,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const doctorText = medicoFijo || doctorTextLibre || (isEdit ? '' : unicaMedica);
   const [visita, setVisita] = useState(init.visita);
   const [hora, setHora] = useState(isEdit ? editing.hora?.slice(0, 5) : nowHHMM());
-  const [tipoPago, setTipoPago] = useState(init.tipoPago);
+  const [tipo, setTipo] = useState(init.tipoPago);
   const [montoManual, setMontoManual] = useState(init.montoManual);
   const [totalDraft, setTotalDraft] = useState(null); // texto del total mientras se escribe
   const [programacion, setProgramacion] = useState(init.programacion);
@@ -221,6 +220,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [saving, setSaving] = useState(false);
   // Dictado: la IA revisa en segundo plano lo que ya se llenó al instante
   const [revisandoIA, setRevisandoIA] = useState(false);
+  const [sueltos, setSueltos] = useState([]); // lo dictado que no se supo dónde poner
   const [sugerenciaIA, setSugerenciaIA] = useState(null); // { dif, campos } si ella ya había editado
   const dictadoRef = useRef(0); // cambia al guardar o limpiar: una respuesta tardía de la IA se ignora
   const tocadoRef = useRef(false); // editó a mano después de dictar
@@ -270,8 +270,6 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     if (autoFocus && !tactil) setTimeout(() => { folioRef.current?.focus(); folioRef.current?.select(); }, 0);
   }, [autoFocus, editing?.id]);
 
-  const tipoHora = detectTipo(hora);
-  const tipo = tipoPago ?? tipoHora;
   const params = {
     tipo,
     fees: honorarios,
@@ -324,7 +322,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setEdad('');
     setDiagnostico('');
     setVisita('primera_vez');
-    setTipoPago(null);
+    setTipo('general');
     setMontoManual(null);
     setTotalDraft(null);
     setProgramacion(false);
@@ -342,13 +340,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setDiasEstancia(1);
     setError('');
     dictadoRef.current++;
+    setSueltos([]);
     setSugerenciaIA(null);
     setRevisandoIA(false);
   };
 
   const changeTipo = (value) => {
-    // General o nocturna: la propone la hora, pero se puede elegir a mano (captura atrasada)
-    setTipoPago(isConsulta(value) && value === tipoHora ? null : value);
+    setTipo(value);
     setMontoManual(null);
   };
 
@@ -472,7 +470,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     const opciones = { diagnosticos: diagnosticosPrevios, hoy: today };
     const varios = !(isEdit || preset);
     const tramos = varios ? separarPacientes(texto) : [texto];
-    const locales = heredarFecha(tramos.map(t => interpretarDictado(t, opciones)));
+    const interpretados = tramos.map(t => interpretarConSueltos(t, opciones));
+    const locales = heredarFecha(interpretados.map(x => x.datos));
+    const sinLugar = locales.length > 1 ? [] : interpretados.flatMap(x => x.sueltos); // la lista ya muestra el texto de cada uno
+    setSueltos(sinLugar);
     // La fecha dicha se queda para los siguientes dictados, como si la hubiera elegido
     const fechaDicha = locales.findLast(d => d.fecha)?.fecha;
     if (fechaDicha && locales.length > 1) setFecha(fechaDicha);
@@ -492,15 +493,15 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
     if (navigator.onLine === false) return llenos; // sin señal: se queda lo que ya se llenó
     setRevisandoIA(true);
-    interpretarConIA(texto, { cliente: getClient(), varios, procedimientos: PROCEDIMIENTOS, ...opciones })
+    const revision = interpretarConIA(texto, { cliente: getClient(), varios, procedimientos: PROCEDIMIENTOS, ...opciones })
       .then((respuesta) => {
-        if (!respuesta || id !== dictadoRef.current) return; // sin respuesta, o ya se guardó / limpió
+        if (!respuesta || id !== dictadoRef.current) return undefined; // sin respuesta, o ya se guardó / limpió
         const ia = heredarFecha(respuesta);
         if (idsLote) {
           // Lista: si sigue completa, se reemplaza por lo que entendió la IA
           const actual = loteRef.current;
-          if (!idsLote.every(x => actual.some(f => f.id === x))) return;
-          if (JSON.stringify(ia) === JSON.stringify(locales)) return;
+          if (!idsLote.every(x => actual.some(f => f.id === x))) return undefined;
+          if (JSON.stringify(ia) === JSON.stringify(locales)) return undefined;
           const fechaIA = ia.findLast(d => d.fecha)?.fecha;
           if (fechaIA && fechaIA <= today) setFecha(fechaIA);
           setLote(l => [
@@ -508,21 +509,24 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             ...ia.map((d, i) => ({ id: `${Date.now()}-ia-${i}`, d, texto: ia.length === tramos.length ? tramos[i] : texto })),
           ]);
           onNotify?.('La IA revisó los pacientes dictados y corrigió la lista.');
-          return;
+          return undefined;
         }
-        if (ia.length !== 1 && varios) return; // la IA oyó varios pacientes y aquí hay uno: se deja así
+        if (ia.length !== 1 && varios) return undefined; // la IA oyó varios pacientes y aquí hay uno: se deja así
+        setSueltos(sueltosSinIA(sinLugar, ia.at(-1)));
         const dif = diferenciasIA(locales[0] || {}, ia.at(-1));
-        if (!Object.keys(dif).length) return;
+        if (!Object.keys(dif).length) return undefined;
         if (tocadoRef.current) {
           // Ya editó a mano: no se le cambia nada sin preguntar
           setSugerenciaIA({ dif, campos: [...new Set(Object.keys(dif).map(k => NOMBRES_CAMPOS[k]))] });
-          return;
+          return undefined;
         }
         const cambios = llenarRef.current(dif);
-        if (cambios.length) onNotify?.(`La IA corrigió: ${cambios.join(' · ')}`);
+        if (cambios.length && llenos.length) onNotify?.(`La IA corrigió: ${cambios.join(' · ')}`);
+        return cambios;
       })
       .finally(() => { if (id === dictadoRef.current) setRevisandoIA(false); });
-    return llenos;
+    // Si aquí no se reconoció nada, se espera a la IA antes de decir que no se entendió
+    return llenos.length ? llenos : revision.then(cambios => cambios || []);
   };
 
   const aplicarSugerenciaIA = () => {
@@ -530,6 +534,15 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     setSugerenciaIA(null);
     if (cambios.length) onNotify?.(`La IA corrigió: ${cambios.join(' · ')}`);
   };
+
+  // Datos obligatorios aún vacíos, para avisarlos después de dictar
+  const faltanDictar = [
+    !folio.trim() && 'folio',
+    !paciente.trim() && 'nombre',
+    !doctor && 'médico',
+    !sexo && 'sexo',
+    !edad.trim() && 'edad',
+  ].filter(Boolean);
 
   // ---- Lote dictado: varios pacientes de una vez ----
   const tipoDeLote = tipoLote ?? tipo;
@@ -657,7 +670,6 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
 
     const horaRegistro = isEdit ? editing.hora : nowHHMM();
-    const tipoRegistro = tipoPago ?? detectTipo(horaRegistro);
     const datos = construirConsulta({
       folio,
       fecha,
@@ -669,7 +681,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       doctor_name: doctor.full_name,
       visita,
       ...params,
-      tipo: tipoRegistro,
+      tipo,
       estado,
     });
 
@@ -819,7 +831,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         </div>
       )}
 
-      <DictadoButton key={guardados} onTexto={aplicarDictado} revisando={revisandoIA} />
+      <DictadoButton key={guardados} onTexto={aplicarDictado} revisando={revisandoIA} sueltos={sueltos} faltan={lote.length ? [] : faltanDictar} />
       {sugerenciaIA && (
         <div className="ia-sugerencia" role="status">
           <span>La IA entendió algo distinto en: <strong>{sugerenciaIA.campos.join(', ')}</strong>. No lo cambié porque ya editaste.</span>
@@ -964,12 +976,11 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         <div className="form-group capture-tipo-field is-required">
           <label className="form-label" htmlFor="cap-tipo">
             Tipo de pago
-            {isConsulta(tipo) && (tipoPago ? <span className="auto-note">elegida a mano</span> : <span className="auto-note">por la hora, <span className="num">{hora}</span></span>)}
           </label>
           <select id="cap-tipo" ref={tipoRef} className="form-select" value={tipo} onChange={(e) => changeTipo(e.target.value)} aria-keyshortcuts="Alt+T">
             {TIPOS_PAGO.map(t => (
               <option key={t} value={t}>
-                {TIPO_LABELS[t]}{isConsulta(t) ? ` (${HORARIO_LABELS[t]})` : ''}
+                {TIPO_LABELS[t]}
               </option>
             ))}
             <option value={SIN_PAGO}>{TIPO_LABELS[SIN_PAGO]} (solo extras)</option>
@@ -1173,7 +1184,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           <p className="form-error" role="alert"><AlertCircle size={14} /> {error}</p>
         ) : (
           <p className="form-hint">
-            Consulta general {HORARIO_LABELS.general} y nocturna {HORARIO_LABELS.nocturna}: se propone por la hora de captura y se puede cambiar (por ejemplo, al capturar otro día). Los montos también se pueden cambiar.
+            Siempre empieza en consulta general; si fue nocturna, elígela o dila al dictar. Los montos también se pueden cambiar.
           </p>
         )}
         <ul className="shortcuts" aria-label="Atajos de teclado">

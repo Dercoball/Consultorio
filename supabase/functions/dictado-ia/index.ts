@@ -77,11 +77,15 @@ CAMPOS (omite los que no se dijeron, salvo que se hayan quitado):
 - paciente: nombre completo con mayúscula inicial ("Juan Pérez López").
 - sexo: "M" (masculino/hombre/niño) o "F" (femenino/mujer/niña).
 - edad: años como número en texto ("34"); si son meses, número + "M" ("3M"). "3 meses de evolución" NO es la edad.
+  Un número junto al sexo es la edad aunque no diga "años": "femenino 34", "Ana López 34 femenino" → "34".
 - diagnostico: en MAYÚSCULAS; varios se unen con " + " ("FARINGITIS + OTITIS").
-- visita: "primera_vez" o "subsecuente" ("segunda vez" = subsecuente).
+- visita: "primera_vez" o "subsecuente" ("segunda vez" = subsecuente). El reconocedor de voz la escribe
+  mal a menudo: "sub secuente", "su secuente", "consecuente" = subsecuente; "1ra vez" = primera_vez.
+  "paciente subsecuente" y "paciente de primera vez" son la visita, NUNCA el nombre del paciente.
 - medico: solo el nombre/apellido del médico como lo dijo (sin "doctor"/"doctora").
 - tipo: una de ${Object.entries(TIPOS).map(([k, v]) => `"${k}" (${v})`).join(', ')}.
-  "hospitalización", "se hospitaliza", "se interna" sin días = "hospitalizacion"; "nocturna" = "nocturna".
+  "hospitalización", "se hospitaliza", "se interna" sin días = "hospitalizacion"; "nocturna" = "nocturna"; "general" = "general".
+  Nunca lo deduzcas de la hora: si no lo dijo, omítelo.
 - puntos: número de puntos de sutura (sutura sin número = 1; quitada = 0).
 - diasHosp: número de días de hospitalización (quitada = 0).
 - procedimientos: lista de claves, solo de esta lista (quitado = no lo incluyas; si quitaron todos, []):

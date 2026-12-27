@@ -22,11 +22,20 @@ const BASICOS = {
   veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29, cien: 100,
 };
 const alternativas = (o) => Object.keys(o).sort((a, b) => b.length - a.length).join('|');
-const NUM = `(\\d+|(?:${alternativas(DECENAS)})(?:\\s+y\\s+(?:${alternativas(UNIDADES)}))?|${alternativas(BASICOS)})`;
+// También como los parte o los pega el reconocedor: "treintaicuatro", "30 y 4", "veinti cuatro", "ciento dos"
+const UNI = `(?:${alternativas(UNIDADES)}|[1-9])`;
+const DEC = `(?:${alternativas(DECENAS)}|veinte|veinti|[2-9]0)`;
+const NUM_SIMPLE = `(?:ciento\\s+)?(?:${DEC}\\s*[yi]\\s*${UNI}|veinti\\s+${UNI}|${alternativas(DECENAS)}|${alternativas(BASICOS)})|\\d+`;
+const NUM = `(${NUM_SIMPLE})`;
+// Para la edad también sin la "y": "treinta cuatro años"
+const NUM_EDAD = `((?:ciento\\s+)?(?:${alternativas(DECENAS)})\\s+(?:${alternativas(UNIDADES)})|${NUM_SIMPLE})`;
 const aNumero = (s) => {
   if (/^\d+$/.test(s)) return Number(s);
-  const [dec, uni] = s.split(/\s+y\s+/);
-  return DECENAS[dec] !== undefined ? DECENAS[dec] + (UNIDADES[uni] || 0) : BASICOS[s];
+  const cien = s.match(/^ciento\s+/)?.[0] || '';
+  const t = s.slice(cien.length);
+  const valor = (x) => (/^\d+$/.test(x) ? Number(x) : DECENAS[x] ?? BASICOS[x] ?? 20); // 20: "veinti"
+  const m = t.match(new RegExp(`^(${DEC})(?:\\s*[yi]\\s*|\\s+)(${UNI})$`));
+  return (cien ? 100 : 0) + (m ? valor(m[1]) + valor(m[2]) : valor(t));
 };
 
 // Palabras clave que abren un campo: lo que sigue (hasta la siguiente clave) es su valor
@@ -97,26 +106,53 @@ const fechaRelativa = (palabra, hoy) => {
 // No cuenta en "2 días de hospitalización", "hospitalización 3 días" ni "sin hospitalización".
 const HOSP_SOLA = new RegExp(`(?<!\\bdias? (?:de )?)(?<!\\bcorta )\\b(?:hospitalizacion|hospitalizad[oa]|se hospitaliza|se interna|internamiento)\\b(?!\\s+(?:de\\s+|por\\s+)?${NUM}\\s+dias?\\b)`, 'g');
 
+// Primera vez o subsecuente, como se dice y como lo escribe el reconocedor de voz: "1ra vez",
+// "sub secuente", "su secuente", "consecuente". "Consecuente a una caída" es parte del diagnóstico.
+const ANTES_VISITA = '\\b(?:(?:consulta|visita|cita|viene|vino|acude|de|por|su|la)\\s+)*';
+const OCASION = '(?:vez|consulta|visita|cita)';
+const PRIMERA_VEZ = new RegExp(`${ANTES_VISITA}(?:primera?|1\\s*\\.?\\s*(?:era|ra|er|a|ª)\\.?)\\s+${OCASION}\\b`, 'g');
+const SUBSECUENTE = new RegExp(`${ANTES_VISITA}(?:${[
+  '(?:sub\\s*|con\\s*)?secuentes?(?!\\s+(?:al?|de|con)\\b)', 'sub\\s*secuencia', 'subsiguientes?',
+  `(?:segunda|tercera|2\\s*\\.?\\s*(?:da|a|ª)\\.?|3\\s*\\.?\\s*(?:era|ra|a|ª)\\.?)\\s+${OCASION}`,
+  '(?<=\\b(?:consulta|visita|cita|paciente)\\s+(?:de\\s+)?)seguimiento',
+].join('|')})\\b`, 'g');
+
+// Sexo. "Niño" y "Varón" son también apellidos: solo cuentan con "sexo…" o "niña de 5 años"
+const HOMBRE = 'masculin[oa]s?|hombre';
+const MUJER = 'fem[ei]nin[oa]s?|mujer';
+const sexoRe = (palabras, sueltas) => new RegExp(`\\bsexo\\s*:?\\s*(?:es\\s+)?(?:${palabras}|${sueltas})\\b|\\b(?:${palabras})\\b|\\b(?:${sueltas.split('|').filter(x => x.length > 4 || x.startsWith('nin')).join('|')})\\b(?=\\s+de\\s+${NUM}\\s*(?:anos?|mes|meses)\\b)`, 'g');
+
+// Edad. Un número sin "años" cuenta junto al sexo ("femenino 34") o después de "edad"
+const NO_EDAD = '\\b(?!\\s*(?:[yi]\\s|[\\d/%-]|\\.\\d|anos?\\b|anitos\\b|mes\\b|meses\\b|puntos?\\b|dias?\\b|semanas?\\b|horas?\\b|de\\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)\\b))';
+const edadValida = (n) => (n > 0 && n <= 120 ? String(n) : null);
+// "Hipertensión hace 3 años" no es la edad
+const HACE = new RegExp(`\\b(?:hace|desde hace)\\s+(?:(?:como|unos|mas de)\\s+)?(?:(?:${DEC})\\s+(?:y\\s+)?)?$`);
+// "folio 40 femenino", "15 12 26 femenino", "40 femenino" al inicio: folio y fecha, no la edad
+const NO_ANTES_SEXO = /(?:\d|\bfolio|\b(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)(?:\s+del?)?)[\s/.-]*$|^\s*$/;
+
 // Valores que se reconocen en cualquier parte del dictado
 const DETECTORES = [
   { campo: 'fecha', re: FECHA_NUM, valor: (m, hoy) => armarFecha(m[1], m[2], m[3], hoy) },
   { campo: 'fecha', re: FECHA_MES, valor: (m, hoy) => armarFecha(m[1], m[2], m[3], hoy) },
   { campo: 'fecha', re: FECHA_SUELTA, valor: (m, hoy) => armarFecha(m[1], m[2], m[3], hoy) },
   { campo: 'fecha', re: FECHA_REL, valor: (m, hoy) => fechaRelativa(m[1], hoy) },
-  // Sin "niño/niña": Niño es apellido y cortaría el nombre del paciente
-  { campo: 'sexo', re: /\b(masculino|hombre)\b/g, valor: () => 'M' },
-  { campo: 'sexo', re: /\b(femenino|mujer)\b/g, valor: () => 'F' },
+  { campo: 'sexo', re: sexoRe(HOMBRE, 'masc|varon|nino|m|h'), valor: () => 'M' },
+  { campo: 'sexo', re: sexoRe(MUJER, 'fem|nina|f'), valor: () => 'F' },
   { campo: 'sinFolio', re: /\bsin folio\b/g, valor: () => true },
-  // "3 meses de evolución" es parte del diagnóstico, no la edad
-  { campo: 'edad', re: new RegExp(`\\b${NUM}\\s+(anos?|meses|mes)\\b(?!\\s+de\\s+evolucion)`, 'g'),
-    valor: (m) => `${aNumero(m[1])}${m[2].startsWith('mes') ? 'M' : ''}` },
-  { campo: 'edad', re: new RegExp(`\\bedad\\s+(?:de\\s+)?${NUM}\\b(?!\\s+(?:anos?|mes))`, 'g'), valor: (m) => String(aNumero(m[1])) },
-  { campo: 'visita', re: /\bprimera vez\b/g, valor: () => 'primera_vez' },
-  { campo: 'visita', re: /\b(subsecuente|segunda vez)\b/g, valor: () => 'subsecuente' },
+  // "3 meses de evolución" es parte del diagnóstico, no la edad. "1 año y 3 meses" → 1 año
+  { campo: 'edad', re: new RegExp(`\\b${NUM_EDAD}\\s*(anos?|anitos?|meses|mes)\\b(?!\\s+(?:de\\s+(?:evolucion|antiguedad)|con\\s+(?:dolor|tos|fiebre))\\b)(?:\\s*,?\\s*(?:y\\s+|con\\s+)?(?:medio|${NUM_SIMPLE})(?:\\s+mes(?:es)?)?\\b(?<=medio|mes|meses))?`, 'g'), noAntes: HACE,
+    valor: (m) => { const v = edadValida(aNumero(m[1])); return v && `${v}${m[2].startsWith('mes') ? 'M' : ''}`; } },
+  { campo: 'edad', re: /\b(?:un\s+)?ano\s+y\s+medio\b/g, noAntes: HACE, valor: () => '1' },
+  { campo: 'edad', re: new RegExp(`\\bedad\\s*[:,]?\\s*(?:(?:es|de|la|los|tiene|son)\\s+)*${NUM}${NO_EDAD}`, 'g'), valor: (m) => edadValida(aNumero(m[1])) },
+  { campo: 'edad', re: new RegExp(`(?<=\\b(?:${HOMBRE}|${MUJER})\\s*,?\\s+(?:de\\s+)?)${NUM}${NO_EDAD}`, 'g'), valor: (m) => edadValida(aNumero(m[1])) },
+  { campo: 'edad', re: new RegExp(`(?<![\\d\\p{L}])${NUM}(?=\\s*,?\\s+(?:sexo\\s+)?(?:${HOMBRE}|${MUJER})\\b)`, 'gu'), noAntes: NO_ANTES_SEXO, valor: (m) => edadValida(aNumero(m[1])) },
+  { campo: 'visita', re: PRIMERA_VEZ, valor: () => 'primera_vez' },
+  { campo: 'visita', re: SUBSECUENTE, valor: () => 'subsecuente' },
   { campo: 'puntos', re: new RegExp(`\\b(?:sutura\\s+(?:de\\s+)?)?${NUM}\\s+puntos?\\b`, 'g'), valor: (m) => aNumero(m[1]) },
   { campo: 'puntos', re: new RegExp(`\\bsutura\\b(?!\\s+(?:de\\s+)?${NUM}\\s+puntos?)`, 'g'), valor: () => 1 },
-  { campo: 'tipo', re: /\bconsulta nocturna\b/g, valor: () => 'nocturna' },
-  { campo: 'tipo', re: /\bconsulta general\b/g, valor: () => 'general' },
+  // "Consulta general nocturna" es nocturna
+  { campo: 'tipo', re: /\b(?:consultas?|cita|tipo(?: de pago)?)\s+(?:(?:es|de|en|la|consulta|medic[ao]|medicina|general)\s+)*nocturn[ao]s?\b/g, valor: () => 'nocturna' },
+  { campo: 'tipo', re: /\b(?:consultas?|cita|tipo(?: de pago)?)\s+(?:(?:es|de|en|la|consulta|medic[ao]|medicina)\s+)*(?:general(?:es)?|normal|diurna)\b(?!\s+nocturn)/g, valor: () => 'general' },
   { campo: 'tipo', re: /\bcorta estancia\b/g, valor: () => 'corta_estancia' },
   { campo: 'tipo', re: /\bingreso hospitalario\b/g, valor: () => 'hospitalizacion' },
   { campo: 'tipo', re: /\bingreso programado\b/g, valor: () => 'ingreso_programado' },
@@ -231,17 +267,32 @@ const buscarDiagnostico = (dicho, catalogo) => {
 const tituloPersona = (s) => limpiar(s).toLowerCase().replace(/(^|\s)(\S)/g, (_, sp, c) => sp + c.toUpperCase())
   .replace(/\b(De|Del|La|Las|Los|Y)\b/g, (w) => w.toLowerCase());
 
+// Palabras sueltas que no son un dato: no se avisa de ellas
+const RELLENO = 'a|al|ah|ahora|bueno|con|consulta|cita|de|del|e|eh|el|ella|en|entonces|es|este|esta|la|las|le|listo|lo|los|no|o|ok|paciente|para|pues|por|que|se|si|siguiente|su|tiene|un|una|vez|viene|visita|y|ya';
+const RELLENO_INICIO = new RegExp(`^(?:(?:${RELLENO})(?:\\s+|$))+`);
+const RELLENO_FIN = new RegExp(`(?:(?:^|\\s+)(?:${RELLENO}))+$`);
+/** Quita el relleno de las orillas: "y este neumonía" → "neumonía". */
+const sinRelleno = (s) => {
+  const v = limpiar(s);
+  const t = v.slice(plano(v).match(RELLENO_INICIO)?.[0].length || 0);
+  return t.slice(0, t.length - (plano(t).match(RELLENO_FIN)?.[0].length || 0));
+};
+// Dos a seis palabras sin números ni verbos de consulta: "Ana López", no "acude por dolor"
+const pareceNombre = (s) => /^\p{L}+(?:\s+\p{L}+){1,5}$/u.test(s)
+  && !/\b(acude|viene|presenta|refiere|tiene|trae|con|por|sin|dolor|fiebre|tos)\b/.test(plano(s));
+
 /**
- * Interpreta el texto dictado.
+ * Interpreta el texto dictado y dice también qué palabras no supo dónde poner.
  * @param {string} texto lo que reconoció el navegador
  * @param {{ diagnosticos?: string[], hoy?: string }} opciones diagnósticos del catálogo para escribirlos igual; hoy "AAAA-MM-DD"
- * @returns {{ folio?, sinFolio?, fecha?, paciente?, medico?, sexo?, edad?, diagnostico?, visita?, puntos?, tipo?, diasHosp?, procedimientos?: string[] }}
+ * @returns {{ datos: { folio?, sinFolio?, fecha?, paciente?, medico?, sexo?, edad?, diagnostico?, visita?, puntos?, tipo?, diasHosp?, procedimientos?: string[] }, sueltos: string[] }}
  */
-export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } = {}) => {
+export const interpretarConSueltos = (texto, { diagnosticos = [], hoy = hoyISO() } = {}) => {
   const original = String(texto || '');
   const p = plano(original);
   const res = {};
   const marcas = []; // posiciones donde empieza otro dato: cortan el valor de una clave
+  const usados = []; // tramos [desde, hasta) que sí se entendieron; el resto queda suelto
 
   // Si un dato se dice dos veces gana el último: "masculino… no, femenino"
   const hallados = [];
@@ -250,12 +301,21 @@ export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } 
       // "quítale la sutura" / "sin hospitalización": se quita (0) en lugar de llenarse
       const fuera = (d.campo === 'puntos' || d.campo === 'diasHosp') && quitado(p, m.index);
       if (d.soloQuitar && !fuera) continue;
-      if (d.hospSola && quitado(p, m.index)) continue; // "sin hospitalización" no es ingreso
+      if (d.hospSola && quitado(p, m.index)) { usados.push([inicioQuitar(p, m.index), m.index + m[0].length]); continue; } // "sin hospitalización" no es ingreso
+      if (d.noAntes?.test(p.slice(0, m.index))) continue;
       const valor = fuera ? 0 : d.valor(m, hoy);
-      if (d.campo === 'fecha' && !valor) continue; // fecha que no existe o futura
+      if (valor === null) continue; // fecha que no existe o futura, edad imposible
       hallados.push({ campo: d.campo, en: m.index, valor });
-      marcas.push(fuera ? inicioQuitar(p, m.index) : m.index);
+      const inicio = fuera ? inicioQuitar(p, m.index) : m.index;
+      marcas.push(inicio);
+      usados.push([inicio, m.index + m[0].length]);
     }
+  }
+  // "No es primera vez", sin decir nada más de la visita, es subsecuente (y al revés).
+  // "Primera vez, no, es subsecuente" es una corrección: gana lo último, como siempre.
+  const visitas = hallados.filter(h => h.campo === 'visita');
+  if (visitas.length === 1 && /\bno\s+(?:es\s+)?$/.test(p.slice(0, visitas[0].en))) {
+    visitas[0].valor = visitas[0].valor === 'primera_vez' ? 'subsecuente' : 'primera_vez';
   }
 
   // Procedimientos: todos los que se dijeron, en orden y sin contar dos veces el mismo tramo;
@@ -269,7 +329,9 @@ export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } 
       tomados.push([m.index, fin]);
       const fuera = quitado(p, m.index);
       procs.push({ clave: pr.clave, en: m.index, fuera });
-      marcas.push(fuera ? inicioQuitar(p, m.index) : m.index);
+      const inicio = fuera ? inicioQuitar(p, m.index) : m.index;
+      marcas.push(inicio);
+      usados.push([inicio, fin]);
     }
   }
   if (procs.length) {
@@ -290,30 +352,37 @@ export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } 
   for (const c of CLAVES) {
     for (const m of p.matchAll(c.re)) {
       marcas.push(m.index);
+      usados.push([m.index, m.index + m[0].length]);
       if (c.campo) aperturas.push({ campo: c.campo, desde: m.index + m[0].length });
     }
   }
   // Sin decir "folio": si empieza con el número ("407 Pablo Zacarías…"), ese es el folio
   if (!aperturas.some(a => a.campo === 'folio') && !/\bsin folio\b/.test(p)) {
     const inicio = p.match(/^\s*(?:(?:el|es|este)\s+)*/)[0].length;
-    if (/^(?:[a-z]\s*-?\s*)?\d/.test(p.slice(inicio)) && !hallados.some(h => h.en === inicio)) {
+    // "15 días de nacido" no es el folio 15
+    if (/^(?:[a-z]\s*-?\s*)?\d+\b(?!\s*(?:dias?|semanas?|horas?)\b)/.test(p.slice(inicio)) && !hallados.some(h => h.en === inicio)) {
       aperturas.push({ campo: 'folio', desde: inicio });
     }
   }
 
   // Correcciones: lo que sigue a "no, perdón…" reemplaza al último dato que se dijo antes
   const correcciones = [...p.matchAll(CORRECCION)];
-  for (const m of correcciones) marcas.push(m.index);
+  for (const m of correcciones) {
+    marcas.push(m.index);
+    usados.push([m.index, m.index + m[0].length]);
+  }
   for (const m of correcciones) {
     const desde = m.index + m[0].length;
     const hasta = Math.min(p.length, ...marcas.filter(i => i >= desde));
     const resto = limpiar(p.slice(desde, hasta));
     if (!resto) continue; // "no, perdón, diagnóstico otitis": la clave que sigue ya lo dice
-    const ultApertura = aperturas.filter(a => a.desde <= m.index).at(-1);
-    const ultDato = hallados.filter(h => h.en < m.index && h.valor).at(-1);
+    // El último que se dijo, no el último que se buscó: "sutura 5 puntos 34 años digo 43" corrige la edad
+    const ultApertura = aperturas.filter(a => a.desde <= m.index).sort((x, y) => x.desde - y.desde).at(-1);
+    const ultDato = hallados.filter(h => h.en < m.index && h.valor).sort((x, y) => x.en - y.en).at(-1);
     if (ultDato && (!ultApertura || ultDato.en > ultApertura.desde)) {
       const n = resto.match(NUMERO_SOLO);
       if (!n) continue;
+      usados.push([desde, hasta]);
       const v = aNumero(n[1]);
       if (ultDato.campo === 'edad') hallados.push({ campo: 'edad', en: desde, valor: `${v}${String(ultDato.valor).endsWith('M') ? 'M' : ''}` });
       else if (ultDato.campo === 'puntos' || ultDato.campo === 'diasHosp') hallados.push({ campo: ultDato.campo, en: desde, valor: v });
@@ -323,14 +392,28 @@ export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } 
   }
   for (const h of hallados.sort((x, y) => x.en - y.en)) if (h.valor !== null) res[h.campo] = h.valor;
 
-  for (const { campo, desde } of aperturas.sort((a, b) => a.desde - b.desde)) {
-    if (campo === 'folio' && res.sinFolio) continue;
-    const hasta = Math.min(p.length, ...marcas.filter(i => i >= desde));
+  // Lo que se dijo después de cada clave. Vacío si solo hay conectores: "paciente de primera vez"
+  // no es un paciente llamado "de"
+  for (const a of aperturas.sort((x, y) => x.desde - y.desde)) {
+    a.hasta = Math.min(p.length, ...marcas.filter(i => i >= a.desde));
     // Sin conectores sueltos: "paciente es Juan Pérez de 34 años" → "Juan Pérez"
-    const valor = limpiar(original.slice(desde, hasta))
-      .replace(/^(?:(?:es|de|del|el|la)\s+)+/i, '')
-      .replace(/(?:\s+(?:de|del|con|y|es|el|la|sexo|edad))+$/i, '');
+    a.valor = limpiar(original.slice(a.desde, a.hasta))
+      .replace(/^(?:(?:es|de|del|el|la)(?:\s+|$))+/i, '')
+      .replace(/(?:(?:^|\s+)(?:de|del|con|y|es|el|la|sexo|edad))+$/i, '');
+  }
+
+  const sueltos = [];
+  // "Ana López 34": un nombre no lleva números; si falta la edad, es esa
+  const ponerPaciente = (dicho) => {
+    const m = dicho.match(/^(\D*?)\s+(\d+)$/);
+    if (m && !res.edad && edadValida(Number(m[2]))) res.edad = m[2];
+    else if (m) sueltos.push(m[2]);
+    res.paciente = tituloPersona(m ? m[1] : dicho);
+  };
+  for (const { campo, desde, hasta, valor } of aperturas) {
     if (!valor) continue;
+    if (campo === 'folio' && res.sinFolio) continue;
+    usados.push([desde, hasta]);
     if (campo === 'folio') {
       // "folio 407 Pablo Zacarías Galván": el folio es solo el número (con su letra);
       // el nombre que sigue sin decir "paciente" es el del paciente
@@ -343,18 +426,47 @@ export const interpretarDictado = (texto, { diagnosticos = [], hoy = hoyISO() } 
         if (!res.fecha) res.fecha = fechaPegada;
       }
       res.folio = formatoFolio(codigo);
-      if (resto && !aperturas.some(a => a.campo === 'paciente' && a.desde > desde)) res.paciente = tituloPersona(resto);
-    } else if (campo === 'paciente') res.paciente = tituloPersona(valor);
-    else if (campo === 'medico') res.medico = valor;
-    else if (campo === 'diagnostico') {
+      if (resto) {
+        if (aperturas.some(a => a.campo === 'paciente' && a.valor && a.desde > desde)) sueltos.push(resto);
+        else ponerPaciente(resto);
+      }
+    } else if (campo === 'paciente') ponerPaciente(valor);
+    else if (campo === 'medico') {
+      if (plano(valor) !== 'general') res.medico = valor; // "médico general" no es un apellido
+    } else if (campo === 'diagnostico') {
+      // "diagnóstico faringitis general": si así no está en el catálogo pero FARINGITIS sí, "general" es el tipo
+      const fin = plano(valor).match(/\s+(general|nocturna)$/);
+      if (fin && !res.tipo && !buscarDiagnostico(valor, diagnosticos) && buscarDiagnostico(valor.slice(0, fin.index), diagnosticos)) {
+        res.tipo = fin[1];
+        res.diagnostico = buscarDiagnostico(valor.slice(0, fin.index), diagnosticos);
+        continue;
+      }
       // Varios diagnósticos: "faringitis más otitis" → "FARINGITIS + OTITIS"; si está en el catálogo, se escribe igual
       res.diagnostico = valor.split(/\s+(?:mas|más|\+)\s+/i)
         .map(d => buscarDiagnostico(d, diagnosticos) || d.toUpperCase())
         .join(' + ');
     }
   }
-  return res;
+
+  // Lo que quedó entre un dato y otro sin que nadie lo tomara
+  let hasta = 0;
+  for (const [desde, fin] of [...usados.sort((x, y) => x[0] - y[0]), [p.length, p.length]]) {
+    if (desde > hasta) {
+      const t = sinRelleno(original.slice(hasta, desde));
+      // "paciente subsecuente Ana López", "paciente femenino de 34 años Ana López": el nombre va después
+      if (!res.paciente && pareceNombre(t) && !buscarDiagnostico(t, diagnosticos)
+        && aperturas.some(a => a.campo === 'paciente' && !a.valor && a.desde <= hasta)) res.paciente = tituloPersona(t);
+      else if (!res.tipo && /^(general|nocturna)$/.test(plano(t))) res.tipo = plano(t);
+      else if (!res.diagnostico && buscarDiagnostico(t, diagnosticos)) res.diagnostico = buscarDiagnostico(t, diagnosticos);
+      else if (/\d|\p{L}{3}/u.test(t)) sueltos.push(t);
+    }
+    hasta = Math.max(hasta, fin);
+  }
+  return { datos: res, sueltos };
 };
+
+/** Solo los campos que se reconocieron (ver interpretarConSueltos). */
+export const interpretarDictado = (texto, opciones) => interpretarConSueltos(texto, opciones).datos;
 
 /**
  * Varios pacientes en un mismo dictado: cada "folio", "sin folio" o "siguiente paciente"
@@ -443,15 +555,43 @@ export const interpretarConIA = async (texto, { cliente, varios = false, diagnos
     if (error || !Array.isArray(data?.pacientes)) return null;
     const pacientes = data.pacientes.map(x => limpiarIA(x, { diagnosticos, procedimientos, hoy }))
       .filter(d => Object.keys(d).length);
+    // General o nocturna solo si se dijo: la IA no la adivina
+    const p = plano(texto);
+    for (const d of pacientes) {
+      if ((d.tipo === 'nocturna' && !/nocturn/.test(p)) || (d.tipo === 'general' && !/general|normal|diurna/.test(p))) delete d.tipo;
+    }
     return pacientes.length ? pacientes : null;
   } catch {
     return null;
   }
 };
 
+/** Lo que quedó suelto y la IA tampoco puso en ningún campo. */
+export const sueltosSinIA = (sueltos, ia) => {
+  const puesto = plano(Object.values(ia).flat().join(' '));
+  return sueltos.filter(s => !puesto.includes(plano(s)));
+};
+
 /** El navegador puede reconocer voz (Chrome, Edge, Safari). */
 export const dictadoDisponible = () => typeof window !== 'undefined'
   && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+
+/**
+ * Todo lo dicho en una sesión del reconocedor, incluido lo que aún no marca como final: Safari
+ * en iPhone a menudo cierra sin marcar el último tramo ("…femenino 34 años consulta general").
+ * Chrome en Android repite lo ya dicho en cada resultado: se queda el más completo.
+ */
+export const textoDeResultados = (results) => {
+  const partes = [];
+  for (const res of Array.from(results)) {
+    const t = res[0].transcript.trim();
+    if (!t) continue;
+    const prev = partes.at(-1)?.toLowerCase();
+    if (prev && t.toLowerCase().startsWith(prev)) partes[partes.length - 1] = t;
+    else if (!prev || !prev.startsWith(t.toLowerCase())) partes.push(t);
+  }
+  return partes.join(' ');
+};
 
 /** Crea el reconocedor de voz en español de México. */
 export const crearReconocedor = () => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
-import { dictadoDisponible, crearReconocedor } from '../lib/dictado';
+import { dictadoDisponible, crearReconocedor, textoDeResultados } from '../lib/dictado';
 
 const IPHONE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
 // Pantalla táctil: los atajos de teclado (Alt+G) no aplican
@@ -15,15 +15,35 @@ const ERRORES = {
     ? 'Activa el dictado del iPhone: Ajustes › General › Teclado › "Activar Dictado". Luego recarga la página e intenta de nuevo.'
     : 'Permite el uso del micrófono en el navegador para dictar.',
   'no-speech': 'No se escuchó nada. Intenta de nuevo, más cerca del micrófono.',
-  'audio-capture': 'No se encontró un micrófono.',
+  // En iPhone no es que falte: otra app lo tiene (llamada, nota de voz) o Safari aún no lo suelta
+  'audio-capture': IPHONE
+    ? 'El micrófono no respondió, así que no se escuchó nada de lo que dijiste. Cierra llamadas o notas de voz de WhatsApp y toca Dictar otra vez; si sigue igual, recarga la página.'
+    : 'No se encontró un micrófono.',
   network: 'Sin señal el botón de dictar no funciona. Mientras, toca un campo y usa el micrófono del teclado.',
 };
+
+// Cuando el micrófono no responde se vuelve a intentar solo, esperando un poco más cada vez (ms)
+const REINTENTOS = [400, 1200];
+const ESPERA_CIERRE = 3000; // Safari a veces no avisa que terminó: se cierra con lo que haya
+
+/** Apaga el reconocedor sin que avise nada más. */
+const soltar = (rec) => {
+  if (!rec) return;
+  rec.onstart = null;
+  rec.onresult = null;
+  rec.onerror = null;
+  rec.onend = null;
+  try { rec.abort(); } catch { /* ya estaba apagado */ }
+};
+
+const enLista = (l) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0]);
 
 /**
  * Botón de dictado: escucha mientras está activo y, al terminar, entrega el texto a
  * `onTexto(texto)`, que devuelve los nombres de los campos que se llenaron.
+ * `sueltos`: palabras que no se supo dónde poner; `faltan`: datos obligatorios aún vacíos.
  */
-export default function DictadoButton({ onTexto, revisando = false }) {
+export default function DictadoButton({ onTexto, revisando = false, sueltos = [], faltan = [] }) {
   const [escuchando, setEscuchando] = useState(false);
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState(''); // lo que se entendió o el error
@@ -34,6 +54,10 @@ export default function DictadoButton({ onTexto, revisando = false }) {
   const baseRef = useRef(''); // lo dictado en las sesiones anteriores del mismo dictado
   const seguirRef = useRef(false); // false cuando se toca Terminar o hay un error
   const errorRef = useRef(false);
+  const [preparando, setPreparando] = useState(false); // reintentando el micrófono: aún no escucha
+  const intentosRef = useRef(0);
+  const esperaRef = useRef(null); // reintento o cierre pendiente
+  const cortadoRef = useRef(false); // el micrófono falló a medio dictado
   // La versión más reciente de onTexto (con los diagnósticos y médicos ya cargados)
   const onTextoRef = useRef(onTexto);
   useEffect(() => { onTextoRef.current = onTexto; });
@@ -41,12 +65,8 @@ export default function DictadoButton({ onTexto, revisando = false }) {
   // Al cerrar el formulario a media grabación: se corta sin llenar nada
   useEffect(() => () => {
     seguirRef.current = false;
-    const rec = recRef.current;
-    if (!rec) return;
-    rec.onresult = null;
-    rec.onerror = null;
-    rec.onend = null;
-    rec.abort();
+    clearTimeout(esperaRef.current);
+    soltar(recRef.current);
   }, []);
 
   // Alt+G (grabar) empieza o termina el dictado (solo en el formulario donde se está trabajando)
@@ -70,10 +90,24 @@ export default function DictadoButton({ onTexto, revisando = false }) {
 
   const avisar = (msg, esError = false) => { setAviso(msg); setAvisoError(esError); };
 
-  const terminar = () => { seguirRef.current = false; recRef.current?.stop(); };
+  const terminar = () => {
+    seguirRef.current = false;
+    clearTimeout(esperaRef.current);
+    const rec = recRef.current;
+    if (!rec) { terminarTodo(); return; } // entre un intento y otro
+    rec.stop();
+    esperaRef.current = setTimeout(() => {
+      if (recRef.current !== rec) return;
+      const cerrar = rec.onend;
+      soltar(rec);
+      cerrar?.();
+    }, ESPERA_CIERRE);
+  };
 
   const terminarTodo = () => {
+    clearTimeout(esperaRef.current);
     setEscuchando(false);
+    setPreparando(false);
     recRef.current = null;
     seguirRef.current = false;
     const dicho = baseRef.current.trim();
@@ -87,47 +121,55 @@ export default function DictadoButton({ onTexto, revisando = false }) {
     Promise.resolve()
       .then(() => onTextoRef.current(dicho))
       .then((llenos = []) => {
-        if (llenos.length) avisar(`Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
-        else avisar('No reconocí ningún dato. Usa palabras como "paciente", "diagnóstico", "34 años".', true);
+        const corte = cortadoRef.current ? 'El micrófono se cortó a la mitad: revisa si faltó algo. ' : '';
+        if (llenos.length) avisar(`${corte}Entendí: ${llenos.join(' · ')}. Revisa antes de guardar.`);
+        else avisar(`${corte}Sí te escuché, pero no supe a qué campo va. Di antes “paciente”, “diagnóstico” o “edad”.`, true);
       })
       .catch(() => avisar('No se pudo interpretar el dictado. Intenta de nuevo.', true))
       .finally(() => setPensando(false));
   };
 
+  const terminarSinMicrofono = () => {
+    errorRef.current = true;
+    cortadoRef.current = Boolean(baseRef.current);
+    avisar(ERRORES['audio-capture'], true);
+    terminarTodo();
+  };
+
   // Una sesión del reconocedor. El navegador corta solo tras un silencio: si en esa sesión
   // se dijo algo, se abre otra para seguir dictando (varios pacientes); si no, se termina.
   const sesion = () => {
-    let finalSesion = '';
-    let todoSesion = '';
+    let dichoSesion = '';
+    let reintentar = false;
     const rec = crearReconocedor();
+    rec.onstart = () => setPreparando(false);
     rec.onresult = (e) => {
-      // Se rearma el texto de la sesión en cada evento. Chrome en Android repite lo ya dicho
-      // en cada resultado ("paciente Juan", "paciente Juan Pérez"): se queda el más completo.
-      const finales = [];
-      let provisional = '';
-      for (let i = 0; i < e.results.length; i++) {
-        const t = e.results[i][0].transcript.trim();
-        if (!t) continue;
-        if (!e.results[i].isFinal) { provisional += ` ${t}`; continue; }
-        const prev = finales[finales.length - 1]?.toLowerCase();
-        if (prev && t.toLowerCase().startsWith(prev)) finales[finales.length - 1] = t;
-        else if (!prev || !prev.startsWith(t.toLowerCase())) finales.push(t);
-      }
-      finalSesion = finales.join(' ');
-      todoSesion = `${finalSesion}${provisional}`.trim();
-      setTexto(`${baseRef.current} ${todoSesion}`.trim());
+      dichoSesion = textoDeResultados(e.results);
+      if (dichoSesion) intentosRef.current = 0;
+      setTexto(`${baseRef.current} ${dichoSesion}`.trim());
     };
     rec.onerror = (e) => {
       if (e.error === 'aborted' || e.error === 'no-speech') return;
+      if (e.error === 'audio-capture' && seguirRef.current && intentosRef.current < REINTENTOS.length) {
+        reintentar = true;
+        return;
+      }
+      cortadoRef.current = Boolean(baseRef.current || dichoSesion);
       seguirRef.current = false;
       errorRef.current = true;
       // El código del error ayuda a saber qué pasó si ella manda captura
       avisar(ERRORES[e.error] || `No se pudo usar el dictado (${e.error || 'error desconocido'}).`, true);
     };
     rec.onend = () => {
-      // Safari en iPhone a veces no marca nada como final: se usa también lo provisional
-      const dichoSesion = (finalSesion || todoSesion).trim();
       if (dichoSesion) baseRef.current = `${baseRef.current} ${dichoSesion}`.trim();
+      if (seguirRef.current && reintentar) {
+        recRef.current = null;
+        setPreparando(true);
+        esperaRef.current = setTimeout(() => {
+          try { recRef.current = sesion(); } catch { terminarSinMicrofono(); }
+        }, REINTENTOS[intentosRef.current++]);
+        return;
+      }
       if (seguirRef.current && dichoSesion) {
         try { recRef.current = sesion(); return; } catch { /* no se pudo seguir: se termina */ }
       }
@@ -140,6 +182,8 @@ export default function DictadoButton({ onTexto, revisando = false }) {
   const empezar = () => {
     baseRef.current = '';
     errorRef.current = false;
+    cortadoRef.current = false;
+    intentosRef.current = 0;
     seguirRef.current = true;
     setTexto('');
     avisar('');
@@ -152,6 +196,8 @@ export default function DictadoButton({ onTexto, revisando = false }) {
     }
   };
 
+  const listo = Boolean(texto) && !escuchando && !pensando;
+
   return (
     <div className={`dictado ${escuchando ? 'is-on' : ''}`}>
       <button ref={btnRef} type="button" className={`btn ${escuchando ? 'btn-primary' : ''} dictado-btn`}
@@ -162,11 +208,15 @@ export default function DictadoButton({ onTexto, revisando = false }) {
       <div className="dictado-texto" aria-live="polite">
         {texto
           ? <span className={escuchando ? '' : 'muted'}>“{texto}”</span>
-          : escuchando
+          : preparando
+            ? <span className="muted">El micrófono no respondió; intentando de nuevo. Espera a que diga “Escuchando” para hablar.</span>
+            : escuchando
             ? <span className="muted">Escuchando… di los datos y toca Terminar. Para varios pacientes, empieza cada uno con “folio”.</span>
             : <span className="form-hint">Ejemplo: “paciente Juan Pérez, masculino, 34 años, diagnóstico faringitis, primera vez, sutura 5 puntos”. Si te equivocas, di “no, perdón” y el dato correcto.{TACTIL ? '' : ' Alt+G para dictar.'}</span>}
         {pensando && <span className="dictado-aviso">Interpretando lo dictado…</span>}
         {aviso && !escuchando && !pensando && <span className={`dictado-aviso ${avisoError ? 'is-error' : ''}`}>{aviso}</span>}
+        {listo && !revisando && sueltos.length > 0 && <span className="dictado-falta">No supe dónde poner: {sueltos.map(s => `“${s}”`).join(', ')}.</span>}
+        {listo && !revisando && faltan.length > 0 && <span className="dictado-falta">Falta: <strong>{enLista(faltan)}</strong>. Escríbelo o toca Dictar y di solo eso.</span>}
         {revisando && !escuchando && <span className="dictado-ia">Revisando con IA… puedes seguir; si corrige algo te aviso.</span>}
         <details className="dictado-ayuda">
           <summary>¿Qué puedo decir?</summary>
@@ -177,7 +227,7 @@ export default function DictadoButton({ onTexto, revisando = false }) {
             <li><b>diagnóstico</b> y cuál; varios con <b>más</b>: “otitis más fiebre”</li>
             <li><b>primera vez</b> o <b>subsecuente</b></li>
             <li><b>doctor</b> o <b>doctora</b> y el apellido</li>
-            <li>tipo: <b>consulta nocturna</b>, <b>corta estancia</b>, <b>ingreso hospitalario</b>…</li>
+            <li>tipo: <b>consulta general</b>, <b>consulta nocturna</b>, <b>corta estancia</b>, <b>ingreso hospitalario</b>…</li>
             <li><b>sutura 5 puntos</b>, <b>2 días de hospitalización</b></li>
             <li>procedimientos: <b>férula</b>, <b>certificado médico</b>, <b>lavado ocular</b>, <b>sonda Foley</b>…</li>
             <li><b>folio</b> y el número, o <b>sin folio</b></li>

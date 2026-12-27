@@ -4,7 +4,7 @@
 // de nómina semanal de la clínica.
 //
 // Reglas del tabulador:
-// - Consulta general de 07:00 a 21:59; nocturna de 22:00 a 06:59 (la decide la hora).
+// - Consulta general o nocturna: la elige quien captura (la hora no la cambia).
 // - Sutura: $55 por punto; a partir del 5.º punto no se paga la consulta.
 // - Hospitalización por día: $150 cada 24 h, solo si el ingreso lo captó el
 //   médico de guardia (no externos, no pacientes del Dr. López Victoria,
@@ -19,20 +19,6 @@ import { recordar, recordado } from './recordar';
 const DEMO_KEY = 'elrosario_demo_consultas';
 const TURNOS_KEY = 'elrosario_demo_turnos';
 const FEES_KEY = 'elrosario_demo_honorarios';
-
-export const NIGHT_START = 22; // 22:00
-export const NIGHT_END = 7;    // hasta 06:59
-
-/** 'nocturna' si la hora (HH:MM) cae entre 22:00 y 06:59; si no, 'general'. */
-export const detectTipo = (hhmm) => {
-  const hour = Number(String(hhmm).slice(0, 2));
-  return hour >= NIGHT_START || hour < NIGHT_END ? 'nocturna' : 'general';
-};
-
-export const HORARIO_LABELS = {
-  general: 'de 07:00 a 21:59',
-  nocturna: 'de 22:00 a 06:59',
-};
 
 /** Tipos de pago, en el orden en que aparecen en la captura. */
 export const TIPOS_PAGO = ['general', 'nocturna', 'corta_estancia', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'ayudantia'];

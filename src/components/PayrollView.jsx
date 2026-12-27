@@ -10,7 +10,7 @@ import {
   fetchAjustes, saveAjuste, deleteAjuste, fetchRoles, saveRol,
   TURNOS,
   ROLES_TURNO, guardiasDeRol, turnoDeRol, rolDeTurno, guardiaDeTurno, turnoDescripcion,
-  TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, HORARIO_LABELS, PUNTOS_SIN_CONSULTA,
+  TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, PUNTOS_SIN_CONSULTA,
 } from '../lib/consultas';
 import ConsultaForm, { money, resolveDoctor } from './ConsultaForm';
 import { downloadDoctorExcel } from '../lib/nominaExcel';
@@ -767,7 +767,7 @@ export default function PayrollView({
               <div>
                 <h4 className="fees-title">Tipo de pago</h4>
                 <div className="fees-grid">
-                  {TIPOS_PAGO.map(k => feeInput(k, k === 'ayudantia' ? 'indicado por la clínica' : HORARIO_LABELS[k]))}
+                  {TIPOS_PAGO.map(k => feeInput(k, k === 'ayudantia' ? 'indicado por la clínica' : undefined))}
                 </div>
               </div>
               <div>
