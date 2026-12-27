@@ -1,15 +1,14 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Trash2, ChevronLeft, ChevronRight, Pencil, Hourglass, CheckCircle2 } from 'lucide-react';
 import { fetchConsultas, fetchPendientes, deleteConsulta, totalDe, extrasDe, extrasMonto, esPendiente, VISITA_LABELS, SEXO_LABELS } from '../lib/consultas';
 import { toISODate, addDays, longDate, shortDate, resumenTipos } from '../lib/payroll';
 import ConsultaForm, { TipoLabel, money } from './ConsultaForm';
-import { EVENTO_ENVIADOS } from '../lib/sinSenal';
 import AvisoCarga from './AvisoCarga';
 import { useCarga } from '../lib/useCarga';
 
 const DIA_VACIO = { consultas: [], pendientes: [] };
 
-export default function CaptureView({ doctors, honorarios, medico = null, onNotify }) {
+export default function CaptureView({ doctors, honorarios, medico = null, onNotify, onCapturado }) {
   const today = toISODate(new Date());
   // null = hoy: con la página abierta de un día para otro, la lista pasa sola al día nuevo
   const [fechaElegida, setFechaElegida] = useState(null);
@@ -26,12 +25,6 @@ export default function CaptureView({ doctors, honorarios, medico = null, onNoti
   const { datos, estado, recargar: load } = useCarga(leerDia);
   const { consultas, pendientes } = datos || DIA_VACIO;
 
-  // Al llegar la señal se envían los guardados en el teléfono: aparecen en la lista
-  useEffect(() => {
-    window.addEventListener(EVENTO_ENVIADOS, load);
-    return () => window.removeEventListener(EVENTO_ENVIADOS, load);
-  }, [load]);
-
   const startEdit = (c) => {
     setEditing(c);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -39,6 +32,7 @@ export default function CaptureView({ doctors, honorarios, medico = null, onNoti
 
   const handleSaved = (saved, wasEdit) => {
     if (wasEdit) setEditing(null);
+    if (saved?.fecha) onCapturado?.(saved.fecha);
     if (saved?.fecha && saved.fecha !== fecha) setFecha(saved.fecha);
     else load();
   };

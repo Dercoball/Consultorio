@@ -6,13 +6,14 @@ import {
   PROCEDIMIENTOS, procKey, MAX_PUNTOS_SUTURA, PUNTOS_SIN_CONSULTA, MAX_DIAS_HOSP, SIN_FOLIO, esSinFolio, esPendiente, esCirugiaProc, CIRUGIAS_PROGRAMADAS,
   SIN_PAGO, esSinPago, procedimientoNombre,
 } from '../lib/consultas';
-import { toISODate, addDays } from '../lib/payroll';
+import { toISODate, addDays, longDate } from '../lib/payroll';
 import Combobox from './Combobox';
 import DictadoButton from './DictadoButton';
 import { interpretarConSueltos, interpretarConIA, separarPacientes, sueltosSinIA } from '../lib/dictado';
 import { getClient } from '../lib/supabase';
 import { guardarConsulta, esErrorDeRed, nuevoId } from '../lib/sinSenal';
 import { loteGuardado, recordarLote } from '../lib/borrador';
+import { fechaVigente, fechaRecordada, recordarFecha } from '../lib/fechaCaptura';
 import LoteDictado from './LoteDictado';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
@@ -52,24 +53,6 @@ export const resolveDoctor = (text, list) => {
     return words.every(w => n.includes(w));
   });
   return matches.length === 1 ? matches[0] : null;
-};
-
-// Fecha elegida para capturar (p. ej. la de la guardia): se queda en las siguientes capturas y
-// dictados hasta que se cambie. Se olvida tras 24 h sin usarse para no arrastrar un día viejo.
-const FECHA_KEY = 'elrosario_fecha_captura';
-const FECHA_VIGENCIA = 24 * 60 * 60 * 1000;
-const fechaRecordada = (today) => {
-  try {
-    const { fecha, t } = JSON.parse(localStorage.getItem(FECHA_KEY) || 'null') || {};
-    if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha < today && Date.now() - t < FECHA_VIGENCIA) return { fecha, t };
-  } catch { /* dato viejo o dañado: se usa hoy */ }
-  return null;
-};
-const recordarFecha = (elegida) => {
-  try {
-    if (!elegida) localStorage.removeItem(FECHA_KEY);
-    else localStorage.setItem(FECHA_KEY, JSON.stringify(elegida));
-  } catch { /* sin almacenamiento: solo dura mientras esté abierta la página */ }
 };
 
 /** Un dictado con varios pacientes: el que no dijo fecha toma la del anterior que sí la dijo. */
@@ -121,7 +104,7 @@ const validAmount = (v) => v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 
 const initialState = (c, today, preset = null, fees = null) => {
   if (!c) {
     return {
-      folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
+      folio: '', fecha: '', paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
       tipoPago: 'general', montoManual: null, programacion: false, programacionMonto: null, cirugiaProgramada: '', sutura: false, puntos: 1,
       procedimientos: [], hosp: false, dias: 1, diasEstancia: 1,
       ...(preset || {}),
@@ -175,17 +158,12 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   // Captura nueva: la fecha elegida antes se conserva (no al corregir ni al agregar desde la nómina)
   const fechaFija = !isEdit && !preset;
   const [fechaPropia, setFechaPropia] = useState(init.fecha); // al corregir o agregar desde la nómina
-  // null = hoy. No se guarda el día en que se abrió la página: en el teléfono se queda abierta
-  // varios días y los registros nuevos salían con la fecha vieja.
-  const [fechaElegida, setFechaElegida] = useState(() => (fechaFija ? fechaRecordada(today) : null));
-  const fechaVigente = () => {
-    if (!fechaFija) return fechaPropia;
-    return fechaElegida && Date.now() - fechaElegida.t < FECHA_VIGENCIA ? fechaElegida.fecha : toISODate(new Date());
-  };
-  const fecha = fechaVigente();
+  // La fecha en que se atendió se elige: nunca se supone que es hoy (ver lib/fechaCaptura)
+  const [fechaElegida, setFechaElegida] = useState(() => (fechaFija ? fechaRecordada() : null));
+  const fecha = fechaFija ? fechaVigente(fechaElegida) : fechaPropia;
   const setFecha = (v) => {
     if (!fechaFija) { setFechaPropia(v); return; }
-    const elegida = v === toISODate(new Date()) ? null : { fecha: v, t: Date.now() };
+    const elegida = v ? { fecha: v, t: Date.now() } : null;
     setFechaElegida(elegida);
     recordarFecha(elegida);
   };
@@ -556,6 +534,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   // Datos obligatorios aún vacíos, para avisarlos después de dictar
   const faltanDictar = [
     !folio.trim() && 'folio',
+    !fecha && 'fecha en que se atendió',
     !paciente.trim() && 'nombre',
     !doctor && 'médico',
     !sexo && 'sexo',
@@ -570,6 +549,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     const faltan = [];
     const folioR = d.sinFolio ? SIN_FOLIO : (d.folio || '');
     if (!folioR) faltan.push('folio');
+    if (!d.fecha && !fecha) faltan.push('fecha en que se atendió');
     if (!d.paciente) faltan.push('nombre');
     const doc = d.medico && !medicoFijo
       ? resolveDoctor(d.medico, activeDoctors)
@@ -615,7 +595,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     const dxNuevos = [];
     for (const fila of filasLote) {
       if (fila.faltan.length) { quedan.push(fila); continue; }
-      const res = await guardarConsulta({ ...fila.datos, id: fila.id, fecha: fila.d.fecha || fechaVigente(), hora: nowHHMM() });
+      const res = await guardarConsulta({ ...fila.datos, id: fila.id, hora: nowHHMM() });
       if (res.enTelefono) enTelefono++;
       if (!res.success) { quedan.push({ ...fila, errorGuardar: res.error || 'No se pudo guardar.' }); continue; }
       guardadosOk++;
@@ -666,6 +646,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     if (saving) return;
     setError('');
     if (!folio.trim()) { setError('Escribe el folio.'); folioRef.current?.focus(); return; }
+    if (!fecha) { setError('Elige la fecha en que se atendió al paciente.'); fechaRef.current?.focus(); return; }
+    if (fecha > toISODate(new Date())) { setError('La fecha en que se atendió no puede ser futura.'); fechaRef.current?.focus(); return; }
     if (!paciente.trim()) { setError('Escribe el nombre del paciente.'); pacienteRef.current?.focus(); return; }
     if (!doctor) {
       setError(doctorText.trim()
@@ -700,7 +682,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     const horaRegistro = isEdit ? editing.hora : nowHHMM();
     const datos = construirConsulta({
       folio,
-      fecha: fechaVigente(),
+      fecha,
       hora: horaRegistro,
       paciente,
       sexo,
@@ -743,7 +725,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
       ? `Sin señal: ${folioTexto} quedó guardado en el teléfono y se envía solo cuando haya señal.`
       : estado === 'pendiente'
         ? `${folioTexto} quedó pendiente. Termínalo cuando se vaya el paciente.`
-        : `${folioTexto} guardado, ${money(datos.total)} al médico.`);
+        : `${folioTexto} guardado con fecha ${fechaCorta(datos.fecha)}, ${money(datos.total)} al médico.`);
     // "Sin folio" no cambia el consecutivo sugerido
     if (!esSinFolio(datos.folio)) {
       localStorage.setItem(LAST_FOLIO_KEY, datos.folio);
@@ -751,7 +733,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
     // Se conservan fecha y médico para capturar el siguiente más rápido
     setDoctorText(doctor.full_name);
-    if (fechaFija && fechaElegida) setFecha(datos.fecha); // sigue vigente mientras se use
+    if (fechaFija) setFecha(datos.fecha); // sigue vigente mientras se use
     resetForm();
     setGuardados(n => n + 1);
     setHora(nowHHMM());
@@ -833,8 +815,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const handleFechaKeyDown = (e) => {
     const k = e.key.toLowerCase();
     if (k === 'h') { e.preventDefault(); setFecha(today); }
-    else if (k === '-' || k === 'subtract') { e.preventDefault(); setFecha(addDays(fecha, -1)); }
-    else if ((k === '+' || k === 'add') && fecha < today) { e.preventDefault(); setFecha(addDays(fecha, 1)); }
+    else if (k === '-' || k === 'subtract') { e.preventDefault(); setFecha(addDays(fecha || today, -1)); }
+    else if ((k === '+' || k === 'add') && fecha && fecha < today) { e.preventDefault(); setFecha(addDays(fecha, 1)); }
   };
 
   const desglose = [
@@ -875,7 +857,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
             folio: esSinFolio(f.datos.folio) ? 'Sin folio' : f.datos.folio || '¿folio?',
             paciente: f.datos.paciente || '¿nombre?',
             detalle: [
-              f.datos.fecha !== today && fechaCorta(f.datos.fecha),
+              f.datos.fecha && fechaCorta(f.datos.fecha),
               f.datos.sexo && SEXO_LABELS[f.datos.sexo],
               f.datos.edad && (f.datos.edad.endsWith('M') ? `${parseInt(f.datos.edad, 10)} meses` : `${f.datos.edad} años`),
               f.datos.diagnostico,
@@ -920,14 +902,16 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
         </div>
 
         <div className="form-group is-required">
-          <label className="form-label" htmlFor="cap-fecha">Fecha</label>
+          <label className="form-label" htmlFor="cap-fecha">Fecha en que se atendió</label>
           <input id="cap-fecha" ref={fechaRef} type="date" className="form-input num" value={fecha} max={today}
-            onChange={(e) => setFecha(e.target.value || today)} onKeyDown={handleFechaKeyDown}
-            title="H: hoy, −: día anterior, +: día siguiente" aria-describedby={fecha !== today ? 'cap-fecha-aviso' : undefined} required />
-          {fecha !== today && !isEdit && (
+            onChange={(e) => setFecha(e.target.value)} onKeyDown={handleFechaKeyDown}
+            title="H: hoy, −: día anterior, +: día siguiente" aria-describedby={!isEdit ? 'cap-fecha-aviso' : undefined} required />
+          {!isEdit && (
             <span id="cap-fecha-aviso" className="form-hint fecha-aviso">
-              No es hoy; se queda para los siguientes.
-              <button type="button" className="link-btn" onClick={() => setFecha(today)}>Volver a hoy</button>
+              {fecha ? `${longDate(fecha)}${fechaFija ? '; se queda para los siguientes.' : '.'}` : 'Elige el día en que se atendió:'}
+              {[['Hoy', today], ['Ayer', addDays(today, -1)]].filter(([, f]) => f !== fecha).map(([texto, f]) => (
+                <button key={texto} type="button" className={fecha ? 'link-btn' : 'btn btn-sm'} onClick={() => setFecha(f)}>{texto}</button>
+              ))}
             </span>
           )}
         </div>

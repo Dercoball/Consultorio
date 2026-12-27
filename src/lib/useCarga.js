@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EVENTO_ENVIADOS } from './sinSenal';
 
 const ESPERA_MS = 20000; // con señal muy mala una lectura puede colgarse
 
@@ -32,10 +33,14 @@ export const useCarga = (leer) => {
     return () => { turno.current++; }; // eslint-disable-line react-hooks/exhaustive-deps -- es un contador, no un nodo
   }, [recargar]);
 
-  // Al volver la señal se intenta otra vez sin que nadie tenga que tocar nada
+  // Al volver la señal, o al enviarse lo guardado en el teléfono, se actualiza solo
   useEffect(() => {
     window.addEventListener('online', recargar);
-    return () => window.removeEventListener('online', recargar);
+    window.addEventListener(EVENTO_ENVIADOS, recargar);
+    return () => {
+      window.removeEventListener('online', recargar);
+      window.removeEventListener(EVENTO_ENVIADOS, recargar);
+    };
   }, [recargar]);
 
   const vigente = carga.leer === leer;

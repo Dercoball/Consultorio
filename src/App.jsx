@@ -62,6 +62,7 @@ export default function App() {
   // Pantallas: 'captura' | 'nomina' | 'hoja', según el rol
   const allowedTabs = tabsDe(activeUser);
   const [selectedTab, setSelectedTab] = useState('captura');
+  const [ultimaFecha, setUltimaFecha] = useState(null); // fecha de lo último que se capturó: Nómina y Hoja abren en esa semana
   const activeTab = allowedTabs.includes(selectedTab) ? selectedTab : allowedTabs[0];
   const allowedKey = allowedTabs.join(',');
 
@@ -216,6 +217,7 @@ export default function App() {
     if (supabaseConfig.isConfigured) getClient()?.auth.signOut();
     setActiveUser(null);
     setDoctors([]);
+    setUltimaFecha(null);
     localStorage.removeItem('elrosario_user');
     recordarLote([]);
     addToast('Sesión cerrada.');
@@ -256,11 +258,13 @@ export default function App() {
             honorarios={honorarios}
             medico={activeUser.rol === 'medico' ? activeUser.doctor_name : null}
             onNotify={addToast}
+            onCapturado={setUltimaFecha}
           />
         )}
 
         {activeTab === 'nomina' && (
           <PayrollView
+            fechaInicial={ultimaFecha}
             doctors={doctors}
             honorarios={honorarios}
             activeUser={activeUser}
@@ -274,6 +278,7 @@ export default function App() {
 
         {activeTab === 'hoja' && (
           <HojaDiariaView
+            fechaInicial={ultimaFecha}
             doctors={doctors}
             honorarios={honorarios}
             medico={activeUser.rol === 'medico' ? activeUser.doctor_name : null}

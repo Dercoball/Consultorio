@@ -28,9 +28,9 @@ const SUBTOTAL_LABELS = {
 /* ---------------------------------------------------------------
    Formulario de turno (nuevo o edición)
    --------------------------------------------------------------- */
-function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultDoctor = '', medicoFijo = false, onSaved, onCancel, onNotify }) {
+function TurnoForm({ doctors, honorarios, editing = null, defaultDoctor = '', medicoFijo = false, onSaved, onCancel, onNotify }) {
   const today = toISODate(new Date());
-  const [fecha, setFecha] = useState(editing?.fecha || defaultFecha || today);
+  const [fecha, setFecha] = useState(editing?.fecha || '');
   const [doctorText, setDoctorText] = useState(editing?.doctor_name || defaultDoctor);
   const [rol, setRol] = useState(editing ? rolDeTurno(editing.tipo) : 'guardia');
   const [guardia, setGuardia] = useState(editing ? (guardiaDeTurno(editing) || 'MATUTINO') : 'MATUTINO');
@@ -59,6 +59,8 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
   const save = async (e) => {
     e?.preventDefault();
     setError('');
+    if (!fecha) { setError('Elige la fecha en que se trabajó el turno.'); return; }
+    if (fecha > toISODate(new Date())) { setError('La fecha del turno no puede ser futura.'); return; }
     if (!doctor) { setError(doctorText.trim() ? `"${doctorText.trim()}" no coincide con un solo médico.` : 'Elige al médico.'); return; }
     if (!honorarios && montoManual === null) { setError('Los precios todavía no cargan. Espera unos segundos y vuelve a guardar.'); return; }
     if (monto === '' || Number.isNaN(Number(monto)) || Number(monto) < 0) { setError('Escribe un monto válido.'); return; }
@@ -78,8 +80,8 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
       {editing && <div className="edit-banner"><strong>Editando turno</strong></div>}
       <div className="turno-grid">
         <div className="form-group">
-          <label className="form-label" htmlFor="tur-fecha">Fecha</label>
-          <input id="tur-fecha" type="date" className="form-input num" value={fecha} max={today} onChange={(e) => setFecha(e.target.value || today)} />
+          <label className="form-label" htmlFor="tur-fecha">Fecha del turno</label>
+          <input id="tur-fecha" type="date" className="form-input num" value={fecha} max={today} onChange={(e) => setFecha(e.target.value)} />
         </div>
         <div className="form-group">
           <label className="form-label" htmlFor="tur-medico">Médico</label>
@@ -345,6 +347,7 @@ export default function PayrollView({
   doctors,
   honorarios,
   medico = null, // nombre del médico con sesión: solo ve su nómina, sin editar
+  fechaInicial = null,
   onCreateDoctor,
   onUpdateDoctor,
   onSaveHonorarios,
@@ -352,7 +355,7 @@ export default function PayrollView({
 }) {
   const [selectedSection, setSection] = useState('corte'); // 'corte' | 'turnos' | 'medicos' | 'honorarios'
   const section = medico ? 'corte' : selectedSection;
-  const [monday, setMonday] = useState(() => mondayOf(toISODate(new Date())));
+  const [monday, setMonday] = useState(() => mondayOf(fechaInicial || toISODate(new Date()))); // la semana de lo último que se capturó
   const [downloading, setDownloading] = useState(null);
 
   // Vista previa y edición
@@ -381,6 +384,8 @@ export default function PayrollView({
   }, [monday, medico]);
   const { datos: semana, estado: estadoSemana, recargar: loadWeek } = useCarga(leerSemana);
   const { consultas, turnos, ajustes, roles } = semana || SEMANA_VACIA;
+  // Lo agregado puede ser de otra semana: se muestra esa, para que se vea que sí quedó
+  const verSemanaDe = (fecha) => { if (fecha) setMonday(mondayOf(fecha)); loadWeek(); };
   // Sin la semana completa (consultas, turnos y ajustes) no se descarga: el Excel saldría con otro total
   const sinDescargar = downloading !== null || estadoSemana !== 'listo';
 
@@ -466,14 +471,6 @@ export default function PayrollView({
     const res = await deleteConsulta(id);
     if (res.success) { onNotify?.(`Folio ${c.folio} eliminado.`); loadWeek(); }
     else onNotify?.(res.error || 'No se pudo eliminar el registro.', 'error');
-  };
-
-  // Fecha sugerida al agregar desde la vista previa: hoy si cae en la semana; si no, el domingo de esa semana
-  const fechaParaAgregar = () => {
-    const today = toISODate(new Date());
-    const { start, end } = weekRange(monday);
-    if (today >= start && today <= end) return today;
-    return end < today ? end : today;
   };
 
   const handleDeleteTurno = async (id) => {
@@ -662,8 +659,7 @@ export default function PayrollView({
             key="nuevo"
             doctors={doctors}
             honorarios={honorarios}
-            defaultFecha={toISODate(new Date())}
-            onSaved={(t) => { if (t?.fecha) setMonday(mondayOf(t.fecha)); loadWeek(); }}
+            onSaved={(t) => verSemanaDe(t?.fecha)}
             onNotify={onNotify}
           />
           <div className="week-bar">
@@ -847,10 +843,9 @@ export default function PayrollView({
                 key={`nuevo-turno-${addName}`}
                 doctors={doctors}
                 honorarios={honorarios}
-                defaultFecha={fechaParaAgregar()}
                 defaultDoctor={addName}
                 medicoFijo={Boolean(medico)}
-                onSaved={() => { setAdding(null); loadWeek(); }}
+                onSaved={(r) => { setAdding(null); verSemanaDe(r?.fecha); }}
                 onCancel={() => setAdding(null)}
                 onNotify={onNotify}
               />
@@ -860,9 +855,9 @@ export default function PayrollView({
                 key={`nuevo-${adding}-${addName}`}
                 doctors={doctors}
                 honorarios={honorarios}
-                preset={{ ...PRESET_SECCION[adding], doctorText: addName, fecha: fechaParaAgregar() }}
+                preset={{ ...PRESET_SECCION[adding], doctorText: addName }}
                 banner={`${AGREGAR_LABELS[adding]} a la nómina de ${addName}`}
-                onSaved={() => { setAdding(null); loadWeek(); }}
+                onSaved={(r) => { setAdding(null); verSemanaDe(r?.fecha); }}
                 onCancel={() => setAdding(null)}
                 onNotify={onNotify}
               />

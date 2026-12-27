@@ -83,10 +83,10 @@ function HojaTabla({ rows, medico, onEdit, onDelete, onQuitar }) {
  * observaciones se llenan solas cuando hubo procedimiento u hospitalización;
  * si no, quedan en blanco. Cada registro se puede editar.
  */
-export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesion = null, onNotify }) {
+export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesion = null, fechaInicial = null, onNotify }) {
   const today = toISODate(new Date());
   const thisMonday = mondayOf(today);
-  const [monday, setMonday] = useState(thisMonday);
+  const [monday, setMonday] = useState(() => mondayOf(fechaInicial || today)); // la semana de lo último que se capturó
   // Un médico con sesión solo ve sus folios; los puede editar pero no eliminar
   const [medicoElegido, setMedico] = useState('');
   const medico = medicoSesion || medicoElegido;
