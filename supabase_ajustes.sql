@@ -20,9 +20,10 @@ CREATE TABLE IF NOT EXISTS public.ajustes_nomina (
 );
 
 ALTER TABLE public.ajustes_nomina ENABLE ROW LEVEL SECURITY;
+-- Solo en una base nueva: con supabase_usuarios.sql aplicado (tabla perfiles) manda el rol de cada quien
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'ajustes_nomina' AND policyname = 'Acceso a ajustes') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'ajustes_nomina' AND policyname = 'Acceso a ajustes') THEN
         CREATE POLICY "Acceso a ajustes" ON public.ajustes_nomina FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
     END IF;
 END $$;

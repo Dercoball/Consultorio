@@ -28,9 +28,10 @@ CREATE INDEX IF NOT EXISTS idx_turnos_fecha ON public.turnos (fecha);
 CREATE INDEX IF NOT EXISTS idx_turnos_doctor ON public.turnos (doctor_name);
 
 ALTER TABLE public.turnos ENABLE ROW LEVEL SECURITY;
+-- Solo en una base nueva: con supabase_usuarios.sql aplicado (tabla perfiles) manda el rol de cada quien
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'turnos' AND policyname = 'Acceso a turnos') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'turnos' AND policyname = 'Acceso a turnos') THEN
         CREATE POLICY "Acceso a turnos" ON public.turnos FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
     END IF;
 END $$;

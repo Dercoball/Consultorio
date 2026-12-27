@@ -475,6 +475,7 @@ export const fetchDoctors = async () => {
     }
     // Sin señal: los últimos médicos que se leyeron (nunca los de prueba)
     if (recordado('doctors')) return recordado('doctors');
+    throw new Error('No se pudo leer el catálogo de médicos.');
   }
   return [...getLocalDemoData().doctors].sort((a, b) => a.full_name.localeCompare(b.full_name, 'es'));
 };

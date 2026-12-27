@@ -4,6 +4,8 @@ import { fetchConsultas, deleteConsulta, updateConsulta, observacionesDe, esSinF
 import { toISODate, addDays, mondayOf, weekRange, weekLabel, ddmmyy } from '../lib/payroll';
 import { downloadHojaExcel, ordenarHoja, SEXO_HOJA } from '../lib/hoja';
 import ConsultaForm from './ConsultaForm';
+import AvisoCarga from './AvisoCarga';
+import { useCarga } from '../lib/useCarga';
 
 const conteo = (rows) => {
   const m = rows.filter(c => c.sexo === 'M').length;
@@ -89,19 +91,19 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
   const [medicoElegido, setMedico] = useState('');
   const medico = medicoSesion || medicoElegido;
   const puedeEliminar = !medicoSesion;
-  const [consultas, setConsultas] = useState([]);
   const [preview, setPreview] = useState(false);
   const [editing, setEditing] = useState(null);
   const [descargando, setDescargando] = useState(false);
 
-  const load = useCallback(async () => {
+  const leerSemana = useCallback(async () => {
     const { start, end } = weekRange(monday);
     const rows = await fetchConsultas(start, end);
     // La base ya filtra por médico (RLS); esto cubre el modo demo
-    setConsultas(medicoSesion ? rows.filter(c => c.doctor_name === medicoSesion) : rows);
+    return medicoSesion ? rows.filter(c => c.doctor_name === medicoSesion) : rows;
   }, [monday, medicoSesion]);
-
-  useEffect(() => { load(); }, [load]);
+  const { datos, estado, recargar: load } = useCarga(leerSemana);
+  const consultas = datos || [];
+  const incompleta = estado !== 'listo'; // no se imprime ni se descarga una hoja a medias
 
   // Esc cierra la vista previa cuando no se está editando un registro
   useEffect(() => {
@@ -163,15 +165,15 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
           <p className="page-summary">Consulta externa de la semana con el formato de la clínica, solo los días con folios. Las observaciones se llenan solas con hospitalización, cirugía y procedimientos.</p>
         </div>
         <div className="page-actions no-print">
-          <button type="button" className="btn" onClick={() => setPreview(true)} disabled={rows.length === 0}>
+          <button type="button" className="btn" onClick={() => setPreview(true)} disabled={rows.length === 0 || incompleta}>
             <Eye size={14} />
             Vista previa
           </button>
-          <button type="button" className="btn" onClick={imprimir} disabled={rows.length === 0}>
+          <button type="button" className="btn" onClick={imprimir} disabled={rows.length === 0 || incompleta}>
             <Printer size={14} />
             Imprimir
           </button>
-          <button type="button" className="btn" onClick={descargar} disabled={rows.length === 0 || descargando}>
+          <button type="button" className="btn" onClick={descargar} disabled={rows.length === 0 || descargando || incompleta}>
             <Download size={14} />
             {descargando ? 'Generando…' : 'Descargar Excel'}
           </button>
@@ -190,7 +192,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
         </div>
         <div>
           <h2 className="week-title">Semana del {weekLabel(monday)}{medico && <span className="print-only">, {medico}</span>}</h2>
-          <p className="muted">{conteo(rows)}</p>
+          {datos && <p className="muted">{conteo(rows)}</p>}
         </div>
         {!medicoSesion && <div className="no-print">
           <label className="sr-only" htmlFor="hoja-medico">Médico</label>
@@ -201,7 +203,8 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
         </div>}
       </div>
 
-      <section className="panel">
+      <AvisoCarga estado={estado} que="la hoja diaria" onReintentar={load} />
+      {datos && <section className="panel">
         {rows.length === 0 ? (
           <div className="empty">
             <strong>{medicoSesion ? 'Sin folios asignados esta semana' : medico ? `Sin folios de ${medico} esta semana` : 'Sin registros esta semana'}</strong>
@@ -210,7 +213,7 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
         ) : (
           <HojaTabla rows={rows} medico={medico} onEdit={setEditing} onDelete={puedeEliminar ? handleDelete : null} onQuitar={quitar} />
         )}
-      </section>
+      </section>}
 
       {quitados.length > 0 && (
         <section className="panel no-print hoja-quitados">
@@ -263,11 +266,11 @@ export default function HojaDiariaView({ doctors, honorarios, medico: medicoSesi
             </div>
             <div className="modal-footer no-print">
               <button className="btn" onClick={() => setPreview(false)}>Cerrar</button>
-              <button className="btn" onClick={descargar} disabled={rows.length === 0 || descargando}>
+              <button className="btn" onClick={descargar} disabled={rows.length === 0 || descargando || incompleta}>
                 <Download size={15} />
                 {descargando ? 'Generando…' : 'Descargar Excel'}
               </button>
-              <button className="btn btn-primary" onClick={imprimir} disabled={rows.length === 0}>
+              <button className="btn btn-primary" onClick={imprimir} disabled={rows.length === 0 || incompleta}>
                 <Printer size={15} />
                 Imprimir
               </button>

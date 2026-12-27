@@ -423,25 +423,36 @@ const sortByFechaHora = compararFechaFolio;
 // ---------------------------------------------------------------
 // Consultas
 // ---------------------------------------------------------------
-/** Consultas entre dos fechas (YYYY-MM-DD, inclusivas). */
+/**
+ * Lee de Supabase o lanza un error. Una lectura que falla NUNCA se devuelve como lista vacía:
+ * la nómina saldría en $0 y parecería que no hay registros.
+ */
+const leer = async (consulta, que) => {
+  const { data, error } = await consulta;
+  if (error || !data) throw new Error(`No se pudieron leer ${que}: ${error?.message || 'sin respuesta'}`);
+  return data;
+};
+
+const PAGINA = 1000; // Supabase entrega máximo 1000 renglones por petición y no avisa si faltan
+
+/** Consultas entre dos fechas (YYYY-MM-DD, inclusivas). Lanza un error si no se pudieron leer. */
 export const fetchConsultas = async (desde, hasta) => {
   const client = getClient();
   if (client) {
-    try {
-      const { data, error } = await client
+    const rows = [];
+    for (;;) {
+      const pagina = await leer(client
         .from('consultas')
         .select('*')
         .gte('fecha', desde)
         .lte('fecha', hasta)
         .order('fecha', { ascending: true })
-        .order('hora', { ascending: true });
-      if (!error && data) return [...data].sort(sortByFechaHora);
-      console.error('No se pudieron leer las consultas de Supabase:', error?.message);
-    } catch (e) {
-      console.error('No se pudieron leer las consultas de Supabase:', e);
+        .order('hora', { ascending: true })
+        .order('id', { ascending: true })
+        .range(rows.length, rows.length + PAGINA - 1), 'las consultas');
+      rows.push(...pagina);
+      if (pagina.length < PAGINA) return rows.sort(sortByFechaHora);
     }
-    // Con Supabase configurado nunca se muestran datos demo: se confundirían con reales
-    return [];
   }
   return readDemo().filter(c => c.fecha >= desde && c.fecha <= hasta).sort(sortByFechaHora);
 };
@@ -502,19 +513,12 @@ export const fetchDiagnosticos = async () => {
 export const fetchPendientes = async () => {
   const client = getClient();
   if (client) {
-    try {
-      const { data, error } = await client
-        .from('consultas')
-        .select('*')
-        .eq('estado', 'pendiente')
-        .order('fecha', { ascending: true })
-        .order('hora', { ascending: true });
-      if (!error && data) return data;
-      console.error('No se pudieron leer los pendientes de Supabase:', error?.message);
-    } catch (e) {
-      console.error('No se pudieron leer los pendientes de Supabase:', e);
-    }
-    return [];
+    return leer(client
+      .from('consultas')
+      .select('*')
+      .eq('estado', 'pendiente')
+      .order('fecha', { ascending: true })
+      .order('hora', { ascending: true }), 'los pendientes');
   }
   return readDemo().filter(esPendiente).sort(sortByFechaHora);
 };
@@ -530,6 +534,8 @@ export const createConsulta = async (consulta) => {
     try {
       const { data, error } = await client.from('consultas').insert([{ ...consulta, folio }]).select().single();
       if (!error && data) return { success: true, data };
+      // Mismo id: un intento anterior sí llegó aunque se perdió la respuesta. No se duplica.
+      if (consulta.id && error?.code === '23505' && /consultas_pkey/.test(error.message)) return { success: true, data: consulta };
       return { success: false, error: error?.message };
     } catch (e) {
       return { success: false, error: e.message };
@@ -601,19 +607,12 @@ const writeTurnos = (rows) => localStorage.setItem(TURNOS_KEY, JSON.stringify(ro
 export const fetchTurnos = async (desde, hasta) => {
   const client = getClient();
   if (client) {
-    try {
-      const { data, error } = await client
-        .from('turnos')
-        .select('*')
-        .gte('fecha', desde)
-        .lte('fecha', hasta)
-        .order('fecha', { ascending: true });
-      if (!error && data) return data;
-      console.error('No se pudieron leer los turnos de Supabase:', error?.message);
-    } catch (e) {
-      console.error('No se pudieron leer los turnos de Supabase:', e);
-    }
-    return [];
+    return leer(client
+      .from('turnos')
+      .select('*')
+      .gte('fecha', desde)
+      .lte('fecha', hasta)
+      .order('fecha', { ascending: true }), 'los turnos');
   }
   return readTurnos().filter(t => t.fecha >= desde && t.fecha <= hasta).sort((a, b) => a.fecha.localeCompare(b.fecha));
 };
@@ -683,16 +682,7 @@ const writeAjustes = (rows) => localStorage.setItem(AJUSTES_KEY, JSON.stringify(
 /** Ajustes de la semana que empieza en `semana` (lunes, YYYY-MM-DD). */
 export const fetchAjustes = async (semana) => {
   const client = getClient();
-  if (client) {
-    try {
-      const { data, error } = await client.from('ajustes_nomina').select('*').eq('semana', semana);
-      if (!error && data) return data;
-      console.error('No se pudieron leer los ajustes de Supabase:', error?.message);
-    } catch (e) {
-      console.error('No se pudieron leer los ajustes de Supabase:', e);
-    }
-    return [];
-  }
+  if (client) return leer(client.from('ajustes_nomina').select('*').eq('semana', semana), 'los ajustes');
   return readAjustes().filter(a => a.semana === semana);
 };
 
@@ -748,16 +738,7 @@ export const rolNombre = (clave) => ROLES_TURNO.find(r => r.clave === clave)?.no
 /** Puestos elegidos en la semana que empieza en `semana` (lunes, YYYY-MM-DD). */
 export const fetchRoles = async (semana) => {
   const client = getClient();
-  if (client) {
-    try {
-      const { data, error } = await client.from('roles_nomina').select('*').eq('semana', semana);
-      if (!error && data) return data;
-      console.error('No se pudieron leer los puestos de Supabase:', error?.message);
-    } catch (e) {
-      console.error('No se pudieron leer los puestos de Supabase:', e);
-    }
-    return [];
-  }
+  if (client) return leer(client.from('roles_nomina').select('*').eq('semana', semana), 'los puestos');
   return readRoles().filter(r => r.semana === semana);
 };
 

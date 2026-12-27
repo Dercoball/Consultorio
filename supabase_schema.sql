@@ -87,17 +87,23 @@ ALTER TABLE public.patients ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.appointments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.doctors ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Lectura pública/anon de servicios" ON public.services FOR ALL TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "Gestión de servicios a usuarios autenticados" ON public.services FOR ALL TO authenticated USING (true) WITH CHECK (true);
+-- Solo en una base nueva: con supabase_usuarios.sql aplicado (tabla perfiles) manda el rol de cada quien
+DO $$
+BEGIN
+    IF to_regclass('public.perfiles') IS NULL THEN
+        CREATE POLICY "Lectura pública/anon de servicios" ON public.services FOR ALL TO anon USING (true) WITH CHECK (true);
+        CREATE POLICY "Gestión de servicios a usuarios autenticados" ON public.services FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-CREATE POLICY "Acceso a pacientes anon" ON public.patients FOR ALL TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "Acceso a pacientes autenticados" ON public.patients FOR ALL TO authenticated USING (true) WITH CHECK (true);
+        CREATE POLICY "Acceso a pacientes anon" ON public.patients FOR ALL TO anon USING (true) WITH CHECK (true);
+        CREATE POLICY "Acceso a pacientes autenticados" ON public.patients FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-CREATE POLICY "Acceso a citas anon" ON public.appointments FOR ALL TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "Acceso a médicos anon" ON public.doctors FOR ALL TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "Acceso a médicos autenticados" ON public.doctors FOR ALL TO authenticated USING (true) WITH CHECK (true);
+        CREATE POLICY "Acceso a citas anon" ON public.appointments FOR ALL TO anon USING (true) WITH CHECK (true);
+        CREATE POLICY "Acceso a médicos anon" ON public.doctors FOR ALL TO anon USING (true) WITH CHECK (true);
+        CREATE POLICY "Acceso a médicos autenticados" ON public.doctors FOR ALL TO authenticated USING (true) WITH CHECK (true);
 
-CREATE POLICY "Acceso a citas autenticados" ON public.appointments FOR ALL TO authenticated USING (true) WITH CHECK (true);
+        CREATE POLICY "Acceso a citas autenticados" ON public.appointments FOR ALL TO authenticated USING (true) WITH CHECK (true);
+    END IF;
+END $$;
 
 -- 6. HABILITAR REALTIME
 ALTER PUBLICATION supabase_realtime ADD TABLE public.services;

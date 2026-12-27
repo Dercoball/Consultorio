@@ -13,6 +13,8 @@ import {
   TIPOS_PAGO, PROCEDIMIENTOS, procKey, CONCEPTO_LABELS, CONCEPTOS, PUNTOS_SIN_CONSULTA,
 } from '../lib/consultas';
 import ConsultaForm, { money, resolveDoctor } from './ConsultaForm';
+import AvisoCarga from './AvisoCarga';
+import { useCarga } from '../lib/useCarga';
 import { downloadDoctorExcel } from '../lib/nominaExcel';
 
 const SUBTOTAL_LABELS = {
@@ -58,6 +60,7 @@ function TurnoForm({ doctors, honorarios, editing = null, defaultFecha, defaultD
     e?.preventDefault();
     setError('');
     if (!doctor) { setError(doctorText.trim() ? `"${doctorText.trim()}" no coincide con un solo médico.` : 'Elige al médico.'); return; }
+    if (!honorarios && montoManual === null) { setError('Los precios todavía no cargan. Espera unos segundos y vuelve a guardar.'); return; }
     if (monto === '' || Number.isNaN(Number(monto)) || Number(monto) < 0) { setError('Escribe un monto válido.'); return; }
     setSaving(true);
     const datos = { fecha, doctor_name: doctor.full_name, tipo, guardia, monto: Number(monto) };
@@ -215,6 +218,8 @@ function TotalEditable({ doctor, onSave, onRemove, readOnly = false }) {
   );
 }
 
+const SEMANA_VACIA = { consultas: [], turnos: [], ajustes: [], roles: [] };
+
 /** Botón "Agregar" de cada apartado y con qué viene lleno el formulario. */
 const AGREGAR_LABELS = {
   consultas: 'Agregar consulta',
@@ -348,10 +353,6 @@ export default function PayrollView({
   const [selectedSection, setSection] = useState('corte'); // 'corte' | 'turnos' | 'medicos' | 'honorarios'
   const section = medico ? 'corte' : selectedSection;
   const [monday, setMonday] = useState(() => mondayOf(toISODate(new Date())));
-  const [consultas, setConsultas] = useState([]);
-  const [turnos, setTurnos] = useState([]);
-  const [ajustes, setAjustes] = useState([]);
-  const [roles, setRoles] = useState([]);
   const [downloading, setDownloading] = useState(null);
 
   // Vista previa y edición
@@ -371,18 +372,17 @@ export default function PayrollView({
   const [feeError, setFeeError] = useState('');
   useEffect(() => { setFees(toForm(honorarios)); }, [honorarios]);
 
-  const loadWeek = useCallback(async () => {
+  const leerSemana = useCallback(async () => {
     const { start, end } = weekRange(monday);
     const [c, t, a, r] = await Promise.all([fetchConsultas(start, end), fetchTurnos(start, end), fetchAjustes(start), fetchRoles(start)]);
     // La base ya filtra por médico (RLS); esto cubre el modo demo
     const mio = (x) => !medico || x.doctor_name === medico;
-    setConsultas(c.filter(mio));
-    setTurnos(t.filter(mio));
-    setAjustes(a.filter(mio));
-    setRoles(r.filter(mio));
+    return { consultas: c.filter(mio), turnos: t.filter(mio), ajustes: a.filter(mio), roles: r.filter(mio) };
   }, [monday, medico]);
-
-  useEffect(() => { loadWeek(); }, [loadWeek]);
+  const { datos: semana, estado: estadoSemana, recargar: loadWeek } = useCarga(leerSemana);
+  const { consultas, turnos, ajustes, roles } = semana || SEMANA_VACIA;
+  // Sin la semana completa (consultas, turnos y ajustes) no se descarga: el Excel saldría con otro total
+  const sinDescargar = downloading !== null || estadoSemana !== 'listo';
 
   const thisMonday = mondayOf(toISODate(new Date()));
   const payroll = buildWeeklyPayroll(consultas, turnos, monday, doctors, ajustes, roles);
@@ -453,7 +453,7 @@ export default function PayrollView({
   const handleRol = async (doc, rol) => {
     const res = await saveRol({ semana: monday, doctor_name: doc.name, rol });
     if (res.success) {
-      setRoles(prev => [...prev.filter(r => !(r.semana === monday && r.doctor_name === doc.name)), res.data]);
+      loadWeek();
       onNotify?.(`${doc.name}: ${ROLES_TURNO.find(r => r.clave === rol)?.nombre.toLowerCase()} esta semana.`);
     } else {
       onNotify?.(res.error || 'No se pudo guardar el puesto.', 'error');
@@ -550,13 +550,13 @@ export default function PayrollView({
             {weekNav}
             <div>
               <h2 className="week-title">Semana del {weekLabel(monday)}</h2>
-              <p className="page-summary">
+              {semana && <p className="page-summary">
                 <strong>{payroll.totals.consults}</strong> {payroll.totals.consults === 1 ? 'registro' : 'registros'} y <strong>{payroll.totals.turnos}</strong> {payroll.totals.turnos === 1 ? 'turno' : 'turnos'} de <strong>{payroll.doctors.length}</strong> {payroll.doctors.length === 1 ? 'médico' : 'médicos'},{' '}
                 <strong className="num">{money(payroll.totals.fees)}</strong> en honorarios
-              </p>
+              </p>}
             </div>
             {payroll.doctors.length > 1 && (
-              <button className="btn btn-primary" onClick={handleDownloadAll} disabled={downloading !== null}>
+              <button className="btn btn-primary" onClick={handleDownloadAll} disabled={sinDescargar}>
                 <Download size={15} />
                 {downloading === '__all__' ? 'Generando…' : `Descargar los ${payroll.doctors.length} Excel`}
               </button>
@@ -573,7 +573,8 @@ export default function PayrollView({
             </div>
           )}
 
-          {payroll.doctors.length === 0 ? (
+          <AvisoCarga estado={estadoSemana} que="la nómina de la semana" onReintentar={loadWeek} />
+          {!semana ? null : payroll.doctors.length === 0 ? (
             <section className="panel">
               <div className="empty">
                 <strong>Sin registros en esta semana</strong>
@@ -643,7 +644,7 @@ export default function PayrollView({
                       <Eye size={14} />
                       Vista previa
                     </button>
-                    <button className="btn" onClick={() => handleDownload(doc)} disabled={downloading !== null}>
+                    <button className="btn" onClick={() => handleDownload(doc)} disabled={sinDescargar}>
                       <Download size={14} />
                       {downloading === doc.name ? 'Generando…' : 'Descargar Excel'}
                     </button>
@@ -669,7 +670,8 @@ export default function PayrollView({
             {weekNav}
             <div><h2 className="week-title">Turnos de la semana del {weekLabel(monday)}</h2></div>
           </div>
-          <section className="panel">
+          <AvisoCarga estado={estadoSemana} que="los turnos" onReintentar={loadWeek} />
+          {semana && <section className="panel">
             <div className="table-scroll">
               <table className="data-table stack">
                 <thead>
@@ -703,7 +705,7 @@ export default function PayrollView({
                 </tbody>
               </table>
             </div>
-          </section>
+          </section>}
         </>
       )}
 
@@ -827,7 +829,7 @@ export default function PayrollView({
             </div>
             <div className="modal-footer">
               <button className="btn" onClick={() => setPreviewName(null)}>Cerrar</button>
-              <button className="btn btn-primary" onClick={() => handleDownload(previewDoctor)} disabled={downloading !== null}>
+              <button className="btn btn-primary" onClick={() => handleDownload(previewDoctor)} disabled={sinDescargar}>
                 <Download size={15} />
                 {downloading === previewDoctor.name ? 'Generando…' : 'Descargar Excel'}
               </button>

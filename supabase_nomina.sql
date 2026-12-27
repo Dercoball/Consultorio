@@ -30,12 +30,13 @@ CREATE INDEX IF NOT EXISTS idx_appointments_doctor ON public.appointments(doctor
 --    OJO: hoy las políticas permiten acceso al rol anon; ver nota en README.
 ALTER TABLE public.doctors ENABLE ROW LEVEL SECURITY;
 
+-- Solo en una base nueva: con supabase_usuarios.sql aplicado (tabla perfiles) manda el rol de cada quien
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'doctors' AND policyname = 'Acceso a médicos anon') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'doctors' AND policyname = 'Acceso a médicos anon') THEN
         CREATE POLICY "Acceso a médicos anon" ON public.doctors FOR ALL TO anon USING (true) WITH CHECK (true);
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'doctors' AND policyname = 'Acceso a médicos autenticados') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'doctors' AND policyname = 'Acceso a médicos autenticados') THEN
         CREATE POLICY "Acceso a médicos autenticados" ON public.doctors FOR ALL TO authenticated USING (true) WITH CHECK (true);
     END IF;
 END $$;

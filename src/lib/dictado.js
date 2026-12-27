@@ -123,7 +123,7 @@ const MUJER = 'fem[ei]nin[oa]s?|mujer';
 const sexoRe = (palabras, sueltas) => new RegExp(`\\bsexo\\s*:?\\s*(?:es\\s+)?(?:${palabras}|${sueltas})\\b|\\b(?:${palabras})\\b|\\b(?:${sueltas.split('|').filter(x => x.length > 4 || x.startsWith('nin')).join('|')})\\b(?=\\s+de\\s+${NUM}\\s*(?:anos?|mes|meses)\\b)`, 'g');
 
 // Edad. Un número sin "años" cuenta junto al sexo ("femenino 34") o después de "edad"
-const NO_EDAD = '\\b(?!\\s*(?:[yi]\\s|[\\d/%-]|\\.\\d|anos?\\b|anitos\\b|mes\\b|meses\\b|puntos?\\b|dias?\\b|semanas?\\b|horas?\\b|de\\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)\\b))';
+const NO_EDAD = `\\b(?!\\s*(?:[yi]\\s|(?:${alternativas(UNIDADES)})\\b|[\\d/%-]|\\.\\d|anos?\\b|anitos\\b|mes\\b|meses\\b|puntos?\\b|dias?\\b|semanas?\\b|horas?\\b|de\\s+(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|sep?tiembre|octubre|noviembre|diciembre)\\b))`;
 const edadValida = (n) => (n > 0 && n <= 120 ? String(n) : null);
 // "Hipertensión hace 3 años" no es la edad
 const HACE = new RegExp(`\\b(?:hace|desde hace)\\s+(?:(?:como|unos|mas de)\\s+)?(?:(?:${DEC})\\s+(?:y\\s+)?)?$`);

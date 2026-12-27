@@ -42,12 +42,13 @@ ON CONFLICT (tipo) DO NOTHING;
 ALTER TABLE public.consultas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.honorarios ENABLE ROW LEVEL SECURITY;
 
+-- Solo en una base nueva: con supabase_usuarios.sql aplicado (tabla perfiles) manda el rol de cada quien
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'consultas' AND policyname = 'Acceso a consultas') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'consultas' AND policyname = 'Acceso a consultas') THEN
         CREATE POLICY "Acceso a consultas" ON public.consultas FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
     END IF;
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'honorarios' AND policyname = 'Acceso a honorarios') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'honorarios' AND policyname = 'Acceso a honorarios') THEN
         CREATE POLICY "Acceso a honorarios" ON public.honorarios FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
     END IF;
 END $$;

@@ -2308,6 +2308,10 @@ body:has(.modal-overlay) { overflow: hidden; }
   .dictado-btn { height: 44px; justify-content: center; }
 }
 .dictado-aviso.is-error { color: var(--red); }
+/* Abriendo la app, o la pantalla de error */
+.abriendo { max-width: 460px; margin: 25vh auto 0; padding: 0 20px; text-align: center; }
+.abriendo > * { margin-bottom: 12px; }
+
 .dictado-falta { color: var(--amber, var(--ink-2)); }
 
 /* Campos que acaba de llenar el dictado: se marcan unos segundos para revisarlos */

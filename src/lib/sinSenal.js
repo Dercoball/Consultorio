@@ -38,15 +38,31 @@ export const alCambiarCola = (fn) => {
 const encolar = (datos) => {
   const cola = porEnviar();
   cola.push({ id: `pe-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, datos, error: null });
-  guardarCola(cola);
+  try {
+    guardarCola(cola);
+  } catch {
+    return { success: false, error: 'No hay señal y el teléfono no dejó guardar el registro (sin espacio o navegación privada). No cierres esta pantalla; intenta de nuevo cuando haya señal.' };
+  }
   return { success: true, data: datos, enTelefono: true };
+};
+
+/** UUID para un registro nuevo. */
+export const nuevoId = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  const b = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 };
 
 /**
  * Guarda un registro nuevo. Sin señal (o si la conexión se cuelga) se queda en el
  * teléfono y se envía después; la captura sigue como si nada.
  */
-export const guardarConsulta = async (datos) => {
+export const guardarConsulta = async (registro) => {
+  // El id se decide aquí: si la señal falla y se reintenta, la base reconoce que es el mismo registro
+  const datos = { id: nuevoId(), ...registro };
   if (!getClient()) return createConsulta(datos); // modo demo: todo es local
   if (navigator.onLine !== false) {
     const res = await conLimite(createConsulta(datos));
@@ -55,7 +71,7 @@ export const guardarConsulta = async (datos) => {
   return encolar(datos);
 };
 
-/** ¿Ya llegó? (una petición que "falló" por señal pudo haberse guardado de todos modos) */
+/** ¿Ya llegó? Solo para los que se guardaron en el teléfono antes de que llevaran su propio id. */
 const yaEsta = async (client, d) => {
   const { data, error } = await client.from('consultas').select('id')
     .eq('fecha', d.fecha).eq('hora', d.hora).eq('paciente', d.paciente).eq('doctor_name', d.doctor_name).limit(1);
@@ -76,7 +92,7 @@ export const enviarPorEnviar = async () => {
     for (const item of porEnviar()) {
       let res;
       try {
-        res = (await yaEsta(client, item.datos)) ? { success: true } : await conLimite(createConsulta(item.datos));
+        res = (!item.datos.id && await yaEsta(client, item.datos)) ? { success: true } : await conLimite(createConsulta(item.datos));
       } catch (e) {
         res = { success: false, error: e.message };
       }

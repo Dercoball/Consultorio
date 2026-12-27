@@ -49,12 +49,24 @@ Corran en este orden en el SQL Editor, después de `supabase_nomina.sql`:
 3. `supabase_tabulador.sql`: precios del tabulador "Honorarios médico general 2026 (50 %)", lista de procedimientos, hospitalización por día y la tabla `turnos`.
 4. `supabase_ajustes.sql`: ajustes al total de la nómina (cuando se edita el TOTAL de un médico en la vista previa).
 5. `supabase_hoja_diaria.sql`: sexo, edad y diagnóstico del paciente (Hoja diaria), tipo de guardia de los turnos, puesto del médico por semana (tabla `roles_nomina`), tipo de pago "Ayudantía", registros "SIN FOLIO" (se pueden repetir) y estado pendiente/terminado de cada registro.
-6. `supabase_seguridad.sql`: quita el acceso anónimo y deja solo al personal con sesión iniciada. **Antes de aplicarla**, crea las cuentas del personal en Supabase > Authentication > Users.
-7. `supabase_folio_repetido.sql`: permite capturar el mismo folio más de una vez.
+6. `supabase_folio_repetido.sql`: permite capturar el mismo folio más de una vez.
+7. `supabase_sin_pago.sql`, `supabase_en_hoja.sql` y `supabase_cirugias.sql`: "Sin tipo de pago", quitar registros de la hoja diaria y qué cirugía se programó.
+8. `supabase_medicos.sql`: médicos activos.
+9. `supabase_usuarios.sql`: cuentas y permisos por rol. **Es la que protege los datos: sin ella cualquiera con la llave pública los lee.**
+10. `supabase_diagnosticos.sql`: diagnósticos para autocompletar.
+
+`supabase_seguridad.sql` ya no se usa (la reemplaza `supabase_usuarios.sql`).
 
 También se pueden aplicar desde la terminal con `node scripts/setup_db.mjs <archivos.sql>`, llenando antes las variables `SUPABASE_DB_*` en `.env` (ver `.env.example`).
 
-Todos son idempotentes. Los montos se ajustan en **Nómina > Honorarios**.
+**En la base que ya está en uso no los vuelvas a correr sin necesidad:** `supabase_extras.sql`, `supabase_tabulador.sql` y `supabase_hoja_diaria.sql` regresan los precios a los del tabulador, y `supabase_medicos.sql` da de baja a los médicos que no estén en su lista. Los precios se cambian en **Nómina > Honorarios**.
+
+### 3d. Probar y publicar
+```bash
+npm test               # dictado, pagos, nómina y guardado sin señal
+npm run deploy:pages   # revisa el .env, corre las pruebas y publica
+```
+Si falta algo en `.env` o falla una prueba, no se publica nada y sigue la versión anterior.
 
 ### 4. Ejecutar en Desarrollo
 ```bash
@@ -92,5 +104,6 @@ Abre tu navegador en `http://localhost:5173`.
 ---
 
 ## 🔒 Seguridad y Privacidad
-* **Row Level Security (RLS):** con `supabase_seguridad.sql` aplicada, solo el personal con sesión iniciada en Supabase Auth puede leer y modificar los datos.
+* **Row Level Security (RLS):** con `supabase_usuarios.sql` aplicada, cada quien ve solo lo que le toca según su rol.
+* **Pendiente:** `LOGIN_SIN_CONTRASENA` está en `true` (`src/lib/sesion.js`): basta saber un usuario para entrar. Hay que apagarlo y dar una contraseña a cada cuenta.
 * **Aislamiento de credenciales:** Las claves sensibles en `.env` y `.env.local` están estrictamente ignoradas en `.gitignore`.

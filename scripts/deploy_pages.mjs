@@ -3,12 +3,17 @@
 // "Deploy from a branch", rama gh-pages, carpeta / (root).
 // Funciona en PowerShell, CMD o Git Bash.
 //
+// Antes de publicar revisa que el .env esté completo y corre las pruebas: si algo
+// falla no se publica nada y la clínica sigue con la versión anterior.
+//
 // Uso: npm run deploy:pages
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadEnv } from 'vite';
+import { variablesFaltantes } from './revisar_env.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 
@@ -17,7 +22,17 @@ const hayRemota = () => {
   try { execFileSync('git', ['ls-remote', '--exit-code', '--heads', 'origin', 'gh-pages'], { stdio: 'ignore' }); return true; } catch { return false; }
 };
 
-execFileSync(process.execPath, ['node_modules/vite/bin/vite.js', 'build'], { stdio: 'inherit' });
+const alto = (mensaje) => { console.error(`\nNO SE PUBLICÓ. ${mensaje}`); process.exit(1); };
+
+const faltan = variablesFaltantes(loadEnv('production', process.cwd(), 'VITE_'));
+if (faltan.length) alto(`Falta o está mal en .env: ${faltan.join(', ')}.`);
+if (git(['status', '--porcelain', '--untracked-files=no'])) alto('Hay cambios sin guardar en git: haz commit primero, para saber qué versión quedó publicada.');
+
+const correr = (args, mensaje) => {
+  try { execFileSync(process.execPath, args, { stdio: 'inherit' }); } catch { alto(mensaje); }
+};
+correr(['node_modules/vitest/vitest.mjs', 'run'], 'Fallaron las pruebas (arriba dice cuáles).');
+correr(['node_modules/vite/bin/vite.js', 'build'], 'La app no compiló.');
 
 const tmp = mkdtempSync(join(tmpdir(), 'gh-pages-'));
 try {

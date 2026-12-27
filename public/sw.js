@@ -2,7 +2,7 @@
 // - La página: primero internet (siempre la versión nueva); sin señal, la guardada.
 // - Archivos de la app (js, css, íconos): llevan su versión en el nombre, se guardan la primera vez.
 // - Supabase y DeepSeek (otro dominio): nunca se guardan aquí.
-const CACHE = 'consultorio-v1';
+const CACHE = 'consultorio-v2';
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -30,6 +30,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (req.cache === 'no-store') return; // la revisión de versión nueva necesita la publicada, no la guardada
 
   if (req.mode === 'navigate') {
     event.respondWith((async () => {

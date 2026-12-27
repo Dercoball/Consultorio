@@ -6,6 +6,7 @@ import HojaDiariaView from './components/HojaDiariaView';
 import SupabaseConfigModal from './components/SupabaseConfigModal';
 import LoginView from './components/LoginView';
 import PorEnviar from './components/PorEnviar';
+import AvisoVersion from './components/AvisoVersion';
 import { porEnviar } from './lib/sinSenal';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import {
@@ -18,6 +19,8 @@ import {
 } from './lib/supabase';
 import { fetchHonorarios, saveHonorarios } from './lib/consultas';
 import { tabsDe, usuarioDeSesion } from './lib/sesion';
+import { recordado } from './lib/recordar';
+import { recordarLote } from './lib/borrador';
 
 /** La sesión de Supabase guardada en el teléfono (aunque haya vencido). */
 const sesionGuardada = () => {
@@ -50,8 +53,10 @@ export default function App() {
   // Sesión. Con Supabase configurado, el usuario sale de Supabase Auth y de su perfil (rol).
   const [activeUser, setActiveUser] = useState(() => {
     if (getSupabaseConfig().isConfigured) return null;
-    const saved = JSON.parse(localStorage.getItem('elrosario_user') || 'null');
-    return saved?.rol ? saved : null;
+    try {
+      const saved = JSON.parse(localStorage.getItem('elrosario_user') || 'null');
+      return saved?.rol ? saved : null;
+    } catch { return null; }
   });
 
   // Pantallas: 'captura' | 'nomina' | 'hoja', según el rol
@@ -75,7 +80,7 @@ export default function App() {
 
   // Catálogos
   const [doctors, setDoctors] = useState([]);
-  const [honorarios, setHonorarios] = useState({ general: 0, nocturna: 0 });
+  const [honorarios, setHonorarios] = useState(() => recordado('honorarios')); // null = aún no cargan: no se puede guardar en $0
 
   // Supabase
   const [supabaseConfig, setSupabaseConfig] = useState(getSupabaseConfig());
@@ -89,6 +94,14 @@ export default function App() {
       return undefined;
     }
     let cancelled = false;
+    // Con señal muy mala la revisión puede colgarse: a los 6 s se abre con el perfil de la última vez
+    const espera = setTimeout(() => {
+      const u = sesionGuardada()?.user;
+      const perfil = u && recordado(`perfil_${u.id}`);
+      if (cancelled || !perfil) return;
+      setActiveUser(actual => actual || perfil);
+      setAuthChecked(true);
+    }, 6000);
     client.auth.getSession().then(async ({ data }) => {
       // Sin señal una sesión vencida no se puede renovar, pero sigue guardada en el teléfono:
       // se usa para abrir la app en la guardia (se renueva sola al volver la señal)
@@ -99,13 +112,17 @@ export default function App() {
       if (data?.session && user === null) client.auth.signOut();
       setActiveUser(user || null);
       setAuthChecked(true);
-    });
+    }).catch((e) => {
+      console.error('No se pudo revisar la sesión:', e);
+      if (!cancelled) setAuthChecked(true);
+    }).finally(() => clearTimeout(espera));
     // El inicio de sesión lo maneja LoginView; aquí solo el cierre (expiración u otra pestaña)
     const { data: sub } = client.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') setActiveUser(null);
     });
     return () => {
       cancelled = true;
+      clearTimeout(espera);
       sub?.subscription?.unsubscribe();
     };
   }, [supabaseConfig.isConfigured]);
@@ -122,11 +139,14 @@ export default function App() {
   }, []);
 
   const loadCatalogs = useCallback(async () => {
-    try {
-      setDoctors(await fetchDoctors() || []);
-      setHonorarios(await fetchHonorarios());
-    } catch (err) {
-      console.error('Error cargando catálogos:', err);
+    // Cada uno por su lado: que falle uno no deja sin el otro
+    const [medicos, precios] = await Promise.allSettled([fetchDoctors(), fetchHonorarios()]);
+    const siCambio = (nuevo) => (previo) => (JSON.stringify(previo) === JSON.stringify(nuevo) ? previo : nuevo);
+    if (medicos.status === 'fulfilled') setDoctors(siCambio(medicos.value || []));
+    if (precios.status === 'fulfilled') setHonorarios(siCambio(precios.value));
+    const fallo = [medicos, precios].find(x => x.status === 'rejected');
+    if (fallo) {
+      console.error('Error cargando catálogos:', fallo.reason);
       addToast('No se pudieron cargar los datos. Revisa la conexión.', 'error');
     }
   }, [addToast]);
@@ -134,7 +154,16 @@ export default function App() {
   // Los catálogos se leen con la sesión iniciada (la base no los muestra sin sesión)
   const userId = activeUser?.id;
   useEffect(() => {
-    if (userId) loadCatalogs();
+    if (!userId) return undefined;
+    loadCatalogs();
+    // La app se queda abierta días en el teléfono: al volver a ella o a la señal, precios y médicos vigentes
+    const alVolver = () => { if (document.visibilityState === 'visible' && navigator.onLine !== false) loadCatalogs(); };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('online', alVolver);
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('online', alVolver);
+    };
   }, [loadCatalogs, userId]);
 
   const handleSaveConfig = (url, key) => {
@@ -188,6 +217,7 @@ export default function App() {
     setActiveUser(null);
     setDoctors([]);
     localStorage.removeItem('elrosario_user');
+    recordarLote([]);
     addToast('Sesión cerrada.');
   };
 
@@ -197,7 +227,7 @@ export default function App() {
     addToast(`Bienvenido(a), ${user.name}`);
   };
 
-  if (!authChecked) return null;
+  if (!authChecked) return <p className="abriendo" role="status">Abriendo…</p>;
 
   if (!activeUser) {
     return <LoginView onLoginSuccess={handleLoginSuccess} demoEnabled={!supabaseConfig.isConfigured} />;
@@ -218,6 +248,7 @@ export default function App() {
       />
 
       <main className="workspace">
+        <AvisoVersion />
         <PorEnviar onNotify={addToast} />
         {activeTab === 'captura' && (
           <CaptureView

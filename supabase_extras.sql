@@ -9,7 +9,7 @@
 -- 1. Tipos de pago: además de consulta general/nocturna
 ALTER TABLE public.consultas DROP CONSTRAINT IF EXISTS consultas_tipo_check;
 ALTER TABLE public.consultas ADD CONSTRAINT consultas_tipo_check CHECK (tipo IN (
-    'general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia'
+    'general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia', 'ayudantia', 'sin_pago'
 ));
 
 -- 2. Visita, extras y total

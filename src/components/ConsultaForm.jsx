@@ -11,7 +11,8 @@ import Combobox from './Combobox';
 import DictadoButton from './DictadoButton';
 import { interpretarConSueltos, interpretarConIA, separarPacientes, sueltosSinIA } from '../lib/dictado';
 import { getClient } from '../lib/supabase';
-import { guardarConsulta, esErrorDeRed } from '../lib/sinSenal';
+import { guardarConsulta, esErrorDeRed, nuevoId } from '../lib/sinSenal';
+import { loteGuardado, recordarLote } from '../lib/borrador';
 import LoteDictado from './LoteDictado';
 
 const OTRA_CIRUGIA = '__otra__'; // valor de la opción "OTRO" en la lista de cirugías
@@ -60,14 +61,14 @@ const FECHA_VIGENCIA = 24 * 60 * 60 * 1000;
 const fechaRecordada = (today) => {
   try {
     const { fecha, t } = JSON.parse(localStorage.getItem(FECHA_KEY) || 'null') || {};
-    if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha <= today && Date.now() - t < FECHA_VIGENCIA) return fecha;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fecha) && fecha < today && Date.now() - t < FECHA_VIGENCIA) return { fecha, t };
   } catch { /* dato viejo o dañado: se usa hoy */ }
   return null;
 };
-const recordarFecha = (fecha, today) => {
+const recordarFecha = (elegida) => {
   try {
-    if (fecha === today) localStorage.removeItem(FECHA_KEY);
-    else localStorage.setItem(FECHA_KEY, JSON.stringify({ fecha, t: Date.now() }));
+    if (!elegida) localStorage.removeItem(FECHA_KEY);
+    else localStorage.setItem(FECHA_KEY, JSON.stringify(elegida));
   } catch { /* sin almacenamiento: solo dura mientras esté abierta la página */ }
 };
 
@@ -117,7 +118,7 @@ export function TipoLabel({ tipo }) {
 const validAmount = (v) => v !== '' && !Number.isNaN(Number(v)) && Number(v) >= 0;
 
 /** Valores iniciales del formulario: vacío o a partir de una consulta guardada. */
-const initialState = (c, today, preset = null) => {
+const initialState = (c, today, preset = null, fees = null) => {
   if (!c) {
     return {
       folio: '', fecha: today, paciente: '', sexo: null, edad: '', diagnostico: '', doctorText: '', visita: 'primera_vez',
@@ -142,7 +143,10 @@ const initialState = (c, today, preset = null) => {
     doctorText: c.doctor_name || '',
     visita: c.visita || 'primera_vez',
     tipoPago: c.tipo || 'general',
-    montoManual: String(Number(c.honorario) || 0),
+    // Si se pagó lo del tabulador se deja en automático, para que la regla de la sutura (a partir del
+    // 5.º punto no se paga la consulta) se aplique al corregir los puntos; si no, se conserva el monto
+    montoManual: fees && calcularPago({ tipo: c.tipo, fees, puntos }).baseSugerida === (Number(c.honorario) || 0)
+      ? null : String(Number(c.honorario) || 0),
     programacion: conProgramacion,
     programacionMonto: conProgramacion ? String((Number(c.monto_programacion) || 0) + cirugiaProc) : null,
     cirugiaProgramada: c.cirugia_programada || '',
@@ -165,15 +169,25 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const today = toISODate(new Date());
   const isEdit = Boolean(editing);
   const eraPendiente = isEdit && esPendiente(editing);
-  const init = initialState(editing, today, preset);
+  const init = initialState(editing, today, preset, honorarios);
 
   const [folio, setFolio] = useState(init.folio);
   // Captura nueva: la fecha elegida antes se conserva (no al corregir ni al agregar desde la nómina)
   const fechaFija = !isEdit && !preset;
-  const [fecha, setFechaEstado] = useState(() => (fechaFija && fechaRecordada(today)) || init.fecha);
+  const [fechaPropia, setFechaPropia] = useState(init.fecha); // al corregir o agregar desde la nómina
+  // null = hoy. No se guarda el día en que se abrió la página: en el teléfono se queda abierta
+  // varios días y los registros nuevos salían con la fecha vieja.
+  const [fechaElegida, setFechaElegida] = useState(() => (fechaFija ? fechaRecordada(today) : null));
+  const fechaVigente = () => {
+    if (!fechaFija) return fechaPropia;
+    return fechaElegida && Date.now() - fechaElegida.t < FECHA_VIGENCIA ? fechaElegida.fecha : toISODate(new Date());
+  };
+  const fecha = fechaVigente();
   const setFecha = (v) => {
-    setFechaEstado(v);
-    if (fechaFija) recordarFecha(v, today);
+    if (!fechaFija) { setFechaPropia(v); return; }
+    const elegida = v === toISODate(new Date()) ? null : { fecha: v, t: Date.now() };
+    setFechaElegida(elegida);
+    recordarFecha(elegida);
   };
   const [paciente, setPaciente] = useState(init.paciente);
   const [sexo, setSexo] = useState(init.sexo);
@@ -213,7 +227,10 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   const [error, setError] = useState('');
   const [dictados, setDictados] = useState([]); // campos que acaba de llenar el dictado, para marcarlos
   const [guardados, setGuardados] = useState(0); // al guardar, el dictado se limpia para el siguiente paciente
-  const [lote, setLote] = useState([]); // pacientes dictados de una vez, por revisar: { id, d, texto, errorGuardar? }
+  // Pacientes dictados de una vez, por revisar: { id, d, texto, errorGuardar? }. Se conservan aunque se cambie
+  // de pantalla o el teléfono recargue la página. El id es también el del registro: no se guarda dos veces.
+  const [lote, setLote] = useState(() => (fechaFija ? loteGuardado() : []));
+  useEffect(() => { if (fechaFija) recordarLote(lote); }, [lote, fechaFija]);
   const [tipoLote, setTipoLote] = useState(null); // tipo de pago para los que no lo dijeron; null = el del formulario
   const [guardandoLote, setGuardandoLote] = useState(false);
   const [medicoLote, setMedicoLote] = useState(null); // médico para los que no lo dijeron; null = el del formulario
@@ -295,7 +312,8 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
   };
 
   const activeDoctors = doctors.filter(d => d.is_active !== false);
-  const doctor = resolveDoctor(doctorText, activeDoctors)
+  // Un médico con sesión captura a su nombre aunque el catálogo no haya cargado
+  const doctor = (medicoFijo ? { full_name: medicoFijo } : null) || resolveDoctor(doctorText, activeDoctors)
     || (isEdit && doctorText === editing.doctor_name ? { full_name: editing.doctor_name } : null);
   const doctorHint = doctorText.trim() && !doctor;
 
@@ -484,7 +502,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     let llenos;
     let idsLote = null;
     if (varios && locales.length > 1) {
-      idsLote = locales.map((_, i) => `${Date.now()}-${i}`);
+      idsLote = locales.map(() => nuevoId());
       setLote(l => [...l, ...locales.map((d, i) => ({ id: idsLote[i], d, texto: tramos[i] }))]);
       llenos = [`${locales.length} pacientes, en la lista de abajo`];
     } else {
@@ -506,7 +524,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
           if (fechaIA && fechaIA <= today) setFecha(fechaIA);
           setLote(l => [
             ...l.filter(f => !idsLote.includes(f.id)),
-            ...ia.map((d, i) => ({ id: `${Date.now()}-ia-${i}`, d, texto: ia.length === tramos.length ? tramos[i] : texto })),
+            ...ia.map((d, i) => ({ id: nuevoId(), d, texto: ia.length === tramos.length ? tramos[i] : texto })),
           ]);
           onNotify?.('La IA revisó los pacientes dictados y corrigió la lista.');
           return undefined;
@@ -587,6 +605,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
 
   const guardarLote = async () => {
     if (guardandoLote) return;
+    if (!honorarios) { onNotify?.('Los precios todavía no cargan. Espera unos segundos y vuelve a guardar.', 'error'); return; }
     setGuardandoLote(true);
     const quedan = [];
     let guardadosOk = 0;
@@ -596,16 +615,18 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     const dxNuevos = [];
     for (const fila of filasLote) {
       if (fila.faltan.length) { quedan.push(fila); continue; }
-      const res = await guardarConsulta({ ...fila.datos, hora: nowHHMM() });
+      const res = await guardarConsulta({ ...fila.datos, id: fila.id, fecha: fila.d.fecha || fechaVigente(), hora: nowHHMM() });
       if (res.enTelefono) enTelefono++;
       if (!res.success) { quedan.push({ ...fila, errorGuardar: res.error || 'No se pudo guardar.' }); continue; }
       guardadosOk++;
+      setLote(l => l.filter(f => f.id !== fila.id)); // sale de la lista en cuanto queda guardado
       ultimo = res.data;
       if (!esSinFolio(fila.datos.folio)) ultimoFolio = fila.datos.folio;
       dxNuevos.push(...partesDiagnostico(fila.datos.diagnostico));
     }
     setGuardandoLote(false);
-    setLote(quedan.map(({ id, d, texto, errorGuardar }) => ({ id, d, texto, errorGuardar })));
+    const errores = new Map(quedan.map(f => [f.id, f.errorGuardar]));
+    setLote(l => l.map(f => (errores.has(f.id) ? { ...f, errorGuardar: errores.get(f.id) } : f)));
     const sinRepetir = [...new Set(dxNuevos)].filter(x => !diagnosticosPrevios.includes(x));
     if (sinRepetir.length) setDiagnosticosPrevios(l => [...sinRepetir, ...l]);
     if (ultimoFolio) {
@@ -655,6 +676,13 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
     if (!sexo) { setError('Marca el sexo del paciente: M masculino o F femenino.'); focusSexo(); return; }
     if (programacion && cirugiaOtra && (programacionMonto === null || programacionMonto === '')) { setError('Escribe el precio de la cirugía programada (opción OTRO).'); otraRef.current?.focus(); return; }
+    if (!honorarios) { setError('Los precios todavía no cargan. Espera unos segundos y vuelve a guardar.'); return; }
+    if (procPendiente) { setError('Elegiste un procedimiento pero no lo agregaste: toca Agregar, o déjalo en “Procedimiento…”.'); procRef.current?.focus(); return; }
+    if (programacion && !cirugiaProgramada && (programacionMonto === null || programacionMonto === '') && pago.montoProgramacion <= 0) {
+      setError('Elige la cirugía programada o escribe su precio.');
+      progRef.current?.focus();
+      return;
+    }
     if (esSinPago(tipo) && pago.total <= 0) {
       setError('Sin tipo de pago solo se guarda con algún extra: programación de cirugía, sutura, procedimiento u hospitalización por día.');
       tipoRef.current?.focus();
@@ -672,7 +700,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     const horaRegistro = isEdit ? editing.hora : nowHHMM();
     const datos = construirConsulta({
       folio,
-      fecha,
+      fecha: fechaVigente(),
       hora: horaRegistro,
       paciente,
       sexo,
@@ -723,7 +751,7 @@ export default function ConsultaForm({ doctors, honorarios, editing = null, pres
     }
     // Se conservan fecha y médico para capturar el siguiente más rápido
     setDoctorText(doctor.full_name);
-    if (fechaFija) recordarFecha(fecha, today); // sigue vigente mientras se use
+    if (fechaFija && fechaElegida) setFecha(datos.fecha); // sigue vigente mientras se use
     resetForm();
     setGuardados(n => n + 1);
     setHora(nowHHMM());

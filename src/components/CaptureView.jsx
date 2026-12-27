@@ -4,23 +4,27 @@ import { fetchConsultas, fetchPendientes, deleteConsulta, totalDe, extrasDe, ext
 import { toISODate, addDays, longDate, shortDate, resumenTipos } from '../lib/payroll';
 import ConsultaForm, { TipoLabel, money } from './ConsultaForm';
 import { EVENTO_ENVIADOS } from '../lib/sinSenal';
+import AvisoCarga from './AvisoCarga';
+import { useCarga } from '../lib/useCarga';
+
+const DIA_VACIO = { consultas: [], pendientes: [] };
 
 export default function CaptureView({ doctors, honorarios, medico = null, onNotify }) {
   const today = toISODate(new Date());
-  const [fecha, setFecha] = useState(today);
-  const [consultas, setConsultas] = useState([]);
+  // null = hoy: con la página abierta de un día para otro, la lista pasa sola al día nuevo
+  const [fechaElegida, setFechaElegida] = useState(null);
+  const fecha = fechaElegida ?? today;
+  const setFecha = (f) => setFechaElegida(f === today ? null : f);
   const [editing, setEditing] = useState(null);
-  const [pendientes, setPendientes] = useState([]);
 
-  const load = useCallback(async () => {
+  const leerDia = useCallback(async () => {
     const [dia, pend] = await Promise.all([fetchConsultas(fecha, fecha), fetchPendientes()]);
     // La base ya filtra por médico (RLS); esto cubre el modo demo
     const mio = (c) => !medico || c.doctor_name === medico;
-    setConsultas(dia.filter(mio));
-    setPendientes(pend.filter(mio));
+    return { consultas: dia.filter(mio), pendientes: pend.filter(mio) };
   }, [fecha, medico]);
-
-  useEffect(() => { load(); }, [load]);
+  const { datos, estado, recargar: load } = useCarga(leerDia);
+  const { consultas, pendientes } = datos || DIA_VACIO;
 
   // Al llegar la señal se envían los guardados en el teléfono: aparecen en la lista
   useEffect(() => {
@@ -116,12 +120,13 @@ export default function CaptureView({ doctors, honorarios, medico = null, onNoti
               <ChevronRight size={16} />
             </button>
           </div>
-          <span className="muted">
+          {datos && <span className="muted">
             {consultas.length} {consultas.length === 1 ? 'registro' : 'registros'}
-          </span>
+          </span>}
         </div>
 
-        <div className="table-scroll">
+        <AvisoCarga estado={estado} que="la lista del día" onReintentar={load} />
+        {datos && <div className="table-scroll">
           <table className="data-table stack">
             <thead>
               <tr>
@@ -201,7 +206,7 @@ export default function CaptureView({ doctors, honorarios, medico = null, onNoti
               </tfoot>
             )}
           </table>
-        </div>
+        </div>}
       </section>
     </div>
   );

@@ -27,6 +27,9 @@ DECLARE
     pol RECORD;
     tablas TEXT[] := ARRAY['services', 'patients', 'appointments', 'doctors', 'consultas', 'honorarios', 'turnos', 'ajustes_nomina', 'roles_nomina'];
 BEGIN
+    IF to_regclass('public.perfiles') IS NOT NULL THEN
+        RAISE EXCEPTION 'No se aplicó: ya existe supabase_usuarios.sql (roles por usuario) y este archivo daría acceso total a todos';
+    END IF;
     FOREACH t IN ARRAY tablas LOOP
         IF to_regclass('public.' || t) IS NULL THEN
             CONTINUE;

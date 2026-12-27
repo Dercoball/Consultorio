@@ -33,9 +33,10 @@ CREATE TABLE IF NOT EXISTS public.roles_nomina (
 );
 
 ALTER TABLE public.roles_nomina ENABLE ROW LEVEL SECURITY;
+-- Solo en una base nueva: con supabase_usuarios.sql aplicado (tabla perfiles) manda el rol de cada quien
 DO $$
 BEGIN
-    IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'roles_nomina' AND policyname = 'Acceso a puestos') THEN
+    IF to_regclass('public.perfiles') IS NULL AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'roles_nomina' AND policyname = 'Acceso a puestos') THEN
         CREATE POLICY "Acceso a puestos" ON public.roles_nomina FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
     END IF;
 END $$;
@@ -43,7 +44,7 @@ END $$;
 -- Tipo de pago "Ayudantía": $800, indicado por la clínica (no viene en el tabulador)
 ALTER TABLE public.consultas DROP CONSTRAINT IF EXISTS consultas_tipo_check;
 ALTER TABLE public.consultas ADD CONSTRAINT consultas_tipo_check CHECK (tipo IN (
-    'general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia', 'ayudantia'
+    'general', 'nocturna', 'hospitalizacion', 'cirugia_programada', 'ingreso_programado', 'corta_estancia', 'ayudantia', 'sin_pago'
 ));
 INSERT INTO public.honorarios (tipo, monto) VALUES ('ayudantia', 800)
 ON CONFLICT (tipo) DO UPDATE SET monto = EXCLUDED.monto, updated_at = NOW();
